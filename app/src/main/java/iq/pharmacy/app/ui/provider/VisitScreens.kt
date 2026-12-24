@@ -137,7 +137,13 @@ fun VisitEditorScreen(state: AppState, bookingId: String) {
                         message("بدأت الصيدلية بصرف الوصفة، فلا يمكن تعديلها")
                     } else {
                         router.replace(Routes.record(id))
-                        message(if (draft.medicines.isEmpty()) "حُفظت المراجعة" else "وصلت الوصفة إلى ${pharmacy?.name.orEmpty()}")
+                        message(
+                            when {
+                                draft.medicines.isEmpty() -> "حُفظت المراجعة"
+                                pharmacy?.mine == true -> "وصلت الوصفة إلى ${pharmacy.name}"
+                                else -> "أُرسلت إلى ${pharmacy?.name.orEmpty()}، وهي صيدلية مثال"
+                            },
+                        )
                     }
                 },
                 Modifier.fillMaxWidth(),
@@ -454,7 +460,6 @@ fun VisitPharmacyScreen(state: AppState, bookingId: String) {
     val draft = rememberLast(state.drafts.firstOrNull { it.bookingId == bookingId }) ?: return MissingScreen()
     val matches = remember(draft.medicines, now.day) { state.pharmaciesFor(draft.medicines, now.day) }
     AppScreen(title = "الصيدلية التي تصرف الوصفة", onBack = router::back) {
-        item { Hint("مرتبة حسب ما يتوفر عندها من الوصفة، ثم الأقرب.") }
         pharmacyChoices(matches, draft.medicines.size, now, draft.pharmacyId) { pharmacy ->
             store.editDraft(bookingId) { it.copy(pharmacyId = pharmacy.id) }
             router.back()
