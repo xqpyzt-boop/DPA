@@ -34,9 +34,12 @@ class AppStoreTest {
 
     private fun pharmacy() = doctor().copy(type = ProviderType.PHARMACY, facilityName = "صيدلية بيتي")
 
+    private val clinicId = accountIdFor(ProviderType.DOCTOR)
+    private val shopId = accountIdFor(ProviderType.PHARMACY)
+
     private fun bookAtMyClinic(day: Long = today): Booking {
-        val slot = BookingRules.freeSlots(state.provider(MY_PROVIDER_ID)!!.schedule, day, store.now(), state.takenSlots(MY_PROVIDER_ID, day)).first()
-        val id = store.book(MY_PROVIDER_ID, null, day, slot, "أحمد")!!
+        val slot = BookingRules.freeSlots(state.provider(clinicId)!!.schedule, day, store.now(), state.takenSlots(clinicId, day)).first()
+        val id = store.book(clinicId, null, day, slot, "أحمد")!!
         return booking(id)
     }
 
@@ -46,7 +49,7 @@ class AppStoreTest {
     fun `the whole visit works on one phone`() {
         store.registerPatient("أحمد كريم", phone = "07701234567")
         store.activateProvider(doctor())
-        assertEquals("د. سامر علي", state.provider(MY_PROVIDER_ID)!!.name)
+        assertEquals("د. سامر علي", state.provider(clinicId)!!.name)
 
         store.openPatientSide()
         val visit = bookAtMyClinic()
@@ -64,7 +67,7 @@ class AppStoreTest {
         assertEquals(AttendanceCheck.AlreadyUsed, store.enterAttendanceCode(visit.code))
 
         store.rateBooking(visit.id, 4)
-        assertEquals(4.0, state.provider(MY_PROVIDER_ID)!!.rating, 0.001)
+        assertEquals(4.0, state.provider(clinicId)!!.rating, 0.001)
 
         store.planNextSession(visit.id, 6, today + 7, 16 * 60)
         val next = state.bookings.last()
@@ -141,9 +144,9 @@ class AppStoreTest {
         store.registerPatient("أحمد")
         store.activateProvider(doctor())
         val visit = bookAtMyClinic()
-        assertNull(store.book(MY_PROVIDER_ID, null, visit.day, visit.minute, "أحمد"))
+        assertNull(store.book(clinicId, null, visit.day, visit.minute, "أحمد"))
         store.cancelBooking(visit.id)
-        assertNotNull(store.book(MY_PROVIDER_ID, null, visit.day, visit.minute, "أحمد"))
+        assertNotNull(store.book(clinicId, null, visit.day, visit.minute, "أحمد"))
     }
 
     @Test
@@ -162,7 +165,7 @@ class AppStoreTest {
     @Test
     fun `an order is priced delivered and rated`() {
         store.registerPatient("أحمد")
-        val price = state.pricesOf("paracetamol").first()
+        val price = state.pricesOf("paracetamol", today).first()
         store.addToCart(price.pharmacy.id, "paracetamol")
         store.setQuantity("paracetamol", 3)
         val id = store.placeOrder(delivery = true, address = "بغداد", note = "", prescriptionImage = null)!!
@@ -184,7 +187,7 @@ class AppStoreTest {
     @Test
     fun `comparing prices is worth it`() {
         DemoCatalog.medicines.forEach { medicine ->
-            val prices = state.pricesOf(medicine.id).map { it.price }
+            val prices = state.pricesOf(medicine.id, today).map { it.price }
             assertTrue(medicine.id, prices.size >= 2)
             assertEquals(medicine.id, prices.size, prices.distinct().size)
             assertEquals(medicine.id, prices.sorted(), prices)
@@ -219,18 +222,18 @@ class AppStoreTest {
         store.addCustomMedicine("مرهم حروق", "30 غم", 4_000, needsPrescription = false)
         val medicine = state.medicines().last()
         assertEquals("مرهم حروق", medicine.nameAr)
-        assertEquals(4_000, state.pricesOf(medicine.id).single().price)
+        assertEquals(4_000, state.pricesOf(medicine.id, today).single().price)
 
         store.openPatientSide()
         val request = store.sendPrescription("photo.jpg", "بدون بدائل")
         store.quotePrescription(request, 21_000, "متوفر الآن")
         val used = state.usedUnits()
-        val order = store.chooseQuote(request, MY_PROVIDER_ID, delivery = false, address = "")!!
+        val order = store.chooseQuote(request, shopId, delivery = false, address = "")!!
         assertEquals(21_000, state.orders.first { it.id == order }.total)
         assertEquals(used, state.usedUnits())
         store.advanceOrder(order)
         assertEquals(used + 1, state.usedUnits())
-        assertNull(store.chooseQuote(request, MY_PROVIDER_ID, delivery = false, address = ""))
+        assertNull(store.chooseQuote(request, shopId, delivery = false, address = ""))
     }
 
     @Test
@@ -238,7 +241,7 @@ class AppStoreTest {
         store.registerPatient("أحمد")
         store.activateProvider(pharmacy())
         val used = state.usedUnits()
-        store.addToCart(MY_PROVIDER_ID, "ibuprofen")
+        store.addToCart(shopId, "ibuprofen")
         val id = store.placeOrder(delivery = false, address = "", note = "", prescriptionImage = null)!!
         store.rejectOrder(id, "نفد من عندنا")
         assertEquals(OrderStatus.REJECTED, state.orders.first { it.id == id }.status)
@@ -268,51 +271,58 @@ class AppStoreTest {
         store.registerPatient("أحمد")
         store.activateProvider(doctor())
         repeat(5) {
-            assertNotNull(state.provider(MY_PROVIDER_ID))
+            assertNotNull(state.provider(clinicId))
             val visit = bookAtMyClinic()
             store.acceptBooking(visit.id)
             store.markNoShow(visit.id)
             store.answerAttendance(visit.id, attended = true)
         }
         assertEquals(5, state.providerAccount!!.disputes)
-        assertNull(state.provider(MY_PROVIDER_ID))
+        assertNull(state.provider(clinicId))
     }
+
+    private fun reminders(days: Long = 30) =
+        ReminderPlan.between(state, store.now().millis, store.now().millis + days * 24 * 60 * 60_000L, ZoneOffset.UTC)
 
     @Test
     fun `reminders are planned for confirmed visits only`() {
         store.registerPatient("أحمد")
-        assertTrue(ReminderPlan.of(state, store.now(), ZoneOffset.UTC).isEmpty())
+        store.stopTreatment("s-treatment")
+        assertNull(ReminderPlan.next(state, store.now(), ZoneOffset.UTC))
         store.setReminders(true)
         // المثال المؤكد موعده اليوم 11:00 ص، فلم يبق إلا ما بعد وقته
-        assertTrue(ReminderPlan.of(state, store.now(), ZoneOffset.UTC).isEmpty())
+        assertNull(ReminderPlan.next(state, store.now(), ZoneOffset.UTC))
         store.confirmSession("s-session")
-        val planned = ReminderPlan.of(state, store.now(), ZoneOffset.UTC)
-        assertEquals(2, planned.size)
-        assertEquals(22 * 60 * 60_000L, planned[1].atMillis - planned[0].atMillis)
+        val visit = booking("s-session")
+        val first = ReminderPlan.next(state, store.now(), ZoneOffset.UTC)!!
+        assertEquals(LocalDateTime.of(2026, 12, 25, 16, 30).toInstant(ZoneOffset.UTC).toEpochMilli(), first.atMillis)
+        assertEquals(today + 2, visit.day)
+        assertEquals(2, reminders().count { it.key == first.key })
     }
 
     @Test
     fun `a reminder checks the booking again when it arrives`() {
         store.registerPatient("أحمد")
+        store.stopTreatment("s-treatment")
         store.setReminders(true)
         store.confirmSession("s-session")
-        val booking = state.bookings.first { it.id == "s-session" }
-        val slot = ReminderPlan.of(state, store.now(), ZoneOffset.UTC).first().slot
-        fun textAt(day: Long, minute: Int) = ReminderPlan.text(state, slot, Moment(day, minute, 0))
+        val visit = booking("s-session")
+        val reminder = ReminderPlan.next(state, store.now(), ZoneOffset.UTC)!!
+        fun textAt(day: Long, minute: Int) = ReminderPlan.text(state, reminder, Moment(day, minute, 0))
 
-        assertEquals("موعدك غداً الساعة 4:30 م", textAt(booking.day - 1, booking.minute)!!.title)
-        assertEquals("موعدك اليوم الساعة 4:30 م", textAt(booking.day, booking.minute - 30)!!.title)
-        assertEquals("د. زينب كريم · الكرادة", textAt(booking.day, 0)!!.text)
+        assertEquals("موعدك غداً الساعة 4:30 م", textAt(visit.day - 1, visit.minute)!!.title)
+        assertEquals("موعدك اليوم الساعة 4:30 م", textAt(visit.day, visit.minute - 30)!!.title)
+        assertEquals("د. زينب كريم · الكرادة", textAt(visit.day, 0)!!.text)
         // وصل متأخراً لأن الهاتف كان مطفأً
-        assertNull(textAt(booking.day, booking.minute))
+        assertNull(textAt(visit.day, visit.minute))
 
         store.setReminders(false)
-        assertNull(textAt(booking.day, 0))
+        assertNull(textAt(visit.day, 0))
         store.setReminders(true)
-        store.moveBooking(booking.id, booking.day + 1, booking.minute)
-        assertNull(textAt(booking.day, 0))
-        store.cancelBooking(booking.id)
-        assertTrue(ReminderPlan.of(state, store.now(), ZoneOffset.UTC).isEmpty())
+        store.moveBooking(visit.id, visit.day + 1, visit.minute)
+        assertNull(textAt(visit.day, 0))
+        store.cancelBooking(visit.id)
+        assertNull(ReminderPlan.next(state, store.now(), ZoneOffset.UTC))
     }
 
     @Test
@@ -330,7 +340,7 @@ class AppStoreTest {
         assertTrue(state.offers(today).all { it.endsOnDay >= today })
         store.activateProvider(pharmacy())
         store.addOffer("خصم 10%", "أجهزة الضغط", "", today + 3)
-        assertEquals(MY_PROVIDER_ID, state.offers(today).first().providerId)
-        assertTrue(state.offers(today + 4).none { it.providerId == MY_PROVIDER_ID })
+        assertEquals(shopId, state.offers(today).first().providerId)
+        assertTrue(state.offers(today + 4).none { it.providerId == shopId })
     }
 }

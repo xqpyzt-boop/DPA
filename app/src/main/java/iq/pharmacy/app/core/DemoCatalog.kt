@@ -42,6 +42,27 @@ object DemoCatalog {
         "omeprazole" to "لوسك Losec",
         "ors" to "محلول الجفاف ORS",
         "vitaminc" to "ريدوكسون Redoxon",
+        "paracetamolsyrup" to "أدول شراب Adol syrup",
+        "diclofenac" to "فولتارين Voltaren",
+        "mefenamic" to "بونستان Ponstan",
+        "coamoxiclav" to "أوغمنتين Augmentin",
+        "cefixime" to "سوبراكس Suprax",
+        "ciprofloxacin" to "سيبرو Cipro",
+        "metronidazole" to "فلاجيل Flagyl",
+        "glimepiride" to "أماريل Amaryl",
+        "sitagliptin" to "جانوفيا Januvia",
+        "bisoprolol" to "كونكور Concor",
+        "valsartan" to "ديوفان Diovan",
+        "furosemide" to "لازكس Lasix",
+        "rosuvastatin" to "كريستور Crestor",
+        "montelukast" to "سينغولير Singulair",
+        "desloratadine" to "إيريوس Aerius",
+        "esomeprazole" to "نكسيوم Nexium",
+        "domperidone" to "موتيليوم Motilium",
+        "hyoscine" to "بسكوبان Buscopan",
+        "fusidic" to "فيوسيدين Fucidin",
+        "clotrimazole" to "كانستن Canesten",
+        "levothyroxine" to "يوثيروكس Euthyrox",
     )
 
     val medicines = listOf(
@@ -69,6 +90,35 @@ object DemoCatalog {
         Medicine("tears", "قطرة مرطبة للعين", "Artificial tears", "10 مل", "العناية"),
         Medicine("sunscreen", "واقي شمس SPF 50", "Sunscreen SPF 50", "50 مل", "العناية"),
         Medicine("masks", "كمامات طبية", "Surgical masks", "50 قطعة", "العناية"),
+        Medicine("paracetamolsyrup", "باراسيتامول شراب 120 ملغم", "Paracetamol 120 mg/5 ml", "100 مل", "مسكنات"),
+        Medicine("ibuprofensyrup", "إيبوبروفين شراب 100 ملغم", "Ibuprofen 100 mg/5 ml", "100 مل", "مسكنات"),
+        Medicine("diclofenac", "ديكلوفيناك 50 ملغم", "Diclofenac 50 mg", "20 حبة", "مسكنات", true),
+        Medicine("mefenamic", "حمض الميفيناميك 500 ملغم", "Mefenamic acid 500 mg", "20 حبة", "مسكنات", true),
+        Medicine("amoxicillinsyrup", "أموكسيسيلين شراب 250 ملغم", "Amoxicillin 250 mg/5 ml", "100 مل", "مضادات حيوية", true),
+        Medicine("coamoxiclav", "أموكسيسيلين وكلافولانيك 625 ملغم", "Amoxicillin and clavulanic acid 625 mg", "14 حبة", "مضادات حيوية", true),
+        Medicine("cefixime", "سيفيكسيم 400 ملغم", "Cefixime 400 mg", "5 كبسولات", "مضادات حيوية", true),
+        Medicine("ciprofloxacin", "سيبروفلوكساسين 500 ملغم", "Ciprofloxacin 500 mg", "10 حبات", "مضادات حيوية", true),
+        Medicine("metronidazole", "ميترونيدازول 500 ملغم", "Metronidazole 500 mg", "20 حبة", "مضادات حيوية", true),
+        Medicine("nitrofurantoin", "نيتروفورانتوين 100 ملغم", "Nitrofurantoin 100 mg", "14 كبسولة", "مضادات حيوية", true),
+        Medicine("glimepiride", "غليميبيريد 2 ملغم", "Glimepiride 2 mg", "30 حبة", "السكري", true),
+        Medicine("sitagliptin", "سيتاغليبتين 100 ملغم", "Sitagliptin 100 mg", "28 حبة", "السكري", true),
+        Medicine("bisoprolol", "بيسوبرولول 5 ملغم", "Bisoprolol 5 mg", "30 حبة", "الضغط والقلب", true),
+        Medicine("valsartan", "فالسارتان 80 ملغم", "Valsartan 80 mg", "28 حبة", "الضغط والقلب", true),
+        Medicine("aspirin", "أسبرين 100 ملغم", "Aspirin 100 mg", "30 حبة", "الضغط والقلب", true),
+        Medicine("furosemide", "فوروسيميد 40 ملغم", "Furosemide 40 mg", "20 حبة", "الضغط والقلب", true),
+        Medicine("rosuvastatin", "روزوفاستاتين 10 ملغم", "Rosuvastatin 10 mg", "28 حبة", "الضغط والقلب", true),
+        Medicine("montelukast", "مونتيلوكاست 10 ملغم", "Montelukast 10 mg", "28 حبة", "الربو والحساسية", true),
+        Medicine("desloratadine", "ديسلوراتادين 5 ملغم", "Desloratadine 5 mg", "10 حبات", "الربو والحساسية"),
+        Medicine("pantoprazole", "بانتوبرازول 40 ملغم", "Pantoprazole 40 mg", "14 حبة", "المعدة", true),
+        Medicine("esomeprazole", "إيزوميبرازول 40 ملغم", "Esomeprazole 40 mg", "14 حبة", "المعدة", true),
+        Medicine("domperidone", "دومبيريدون 10 ملغم", "Domperidone 10 mg", "30 حبة", "المعدة", true),
+        Medicine("hyoscine", "هيوسين بوتيل بروميد 10 ملغم", "Hyoscine butylbromide 10 mg", "20 حبة", "المعدة"),
+        Medicine("calcium", "كالسيوم مع فيتامين د3", "Calcium with vitamin D3", "30 حبة", "فيتامينات"),
+        Medicine("b12", "فيتامين ب12 1000 ميكروغرام", "Vitamin B12 1000 mcg", "30 حبة", "فيتامينات"),
+        Medicine("hydrocortisone", "هيدروكورتيزون كريم 1%", "Hydrocortisone cream 1%", "15 غم", "الجلدية"),
+        Medicine("fusidic", "حمض الفيوسيديك كريم 2%", "Fusidic acid cream 2%", "15 غم", "الجلدية", true),
+        Medicine("clotrimazole", "كلوتريمازول كريم 1%", "Clotrimazole cream 1%", "20 غم", "الجلدية"),
+        Medicine("levothyroxine", "ليفوثيروكسين 50 ميكروغرام", "Levothyroxine 50 mcg", "100 حبة", "الغدة الدرقية", true),
     ).map { it.copy(brands = brands[it.id].orEmpty()) }
 
     private val basePrices = mapOf(
@@ -78,6 +128,14 @@ object DemoCatalog {
         "salbutamol" to 6_000, "loratadine" to 2_500, "cetirizine" to 2_500, "omeprazole" to 4_000,
         "ors" to 3_000, "vitamind" to 9_000, "vitaminc" to 5_000, "omega3" to 14_000,
         "iron" to 5_500, "tears" to 6_000, "sunscreen" to 16_000, "masks" to 3_500,
+        "paracetamolsyrup" to 2_000, "ibuprofensyrup" to 2_750, "diclofenac" to 2_500, "mefenamic" to 3_000,
+        "amoxicillinsyrup" to 4_500, "coamoxiclav" to 9_000, "cefixime" to 8_500, "ciprofloxacin" to 4_500,
+        "metronidazole" to 2_500, "nitrofurantoin" to 5_500, "glimepiride" to 5_000, "sitagliptin" to 24_000,
+        "bisoprolol" to 6_000, "valsartan" to 8_500, "aspirin" to 2_000, "furosemide" to 2_500,
+        "rosuvastatin" to 10_000, "montelukast" to 9_000, "desloratadine" to 4_000, "pantoprazole" to 4_500,
+        "esomeprazole" to 7_000, "domperidone" to 3_000, "hyoscine" to 3_000, "calcium" to 6_000,
+        "b12" to 6_500, "hydrocortisone" to 2_500, "fusidic" to 4_000, "clotrimazole" to 3_000,
+        "levothyroxine" to 7_000,
     )
 
     fun suggestedPrice(medicineId: String): Int = basePrices[medicineId] ?: 5_000
@@ -268,7 +326,9 @@ object DemoCatalog {
         else -> emptyList()
     }
 
-    fun starterStock(): List<StockItem> =
-        listOf("paracetamol", "ibuprofen", "amoxicillin", "metformin", "amlodipine", "vitamind", "vitaminc", "strips")
-            .map { StockItem(it, suggestedPrice(it)) }
+    /** بضاعة مثال للصيدلية الجديدة، بكميات وتواريخ انتهاء مختلفة. */
+    fun starterStock(today: Long): List<StockItem> = listOf(
+        Triple("paracetamol", 46, 580L), Triple("ibuprofen", 31, 430L), Triple("amoxicillin", 18, 330L), Triple("metformin", 28, 610L),
+        Triple("amlodipine", 24, 670L), Triple("vitamind", 11, 730L), Triple("vitaminc", 3, 62L), Triple("strips", 9, 390L),
+    ).map { (id, quantity, days) -> StockItem(id, suggestedPrice(id), quantity = quantity, expiresOn = today + days) }
 }
