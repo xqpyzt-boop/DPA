@@ -1,7 +1,11 @@
 package iq.pharmacy.app.ui.patient
 
 import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -42,6 +46,7 @@ import iq.pharmacy.app.ui.components.ConfirmDialog
 import iq.pharmacy.app.ui.components.DividerLine
 import iq.pharmacy.app.ui.components.EmptyState
 import iq.pharmacy.app.ui.components.IconTile
+import iq.pharmacy.app.ui.components.LinkButton
 import iq.pharmacy.app.ui.components.LocalMessage
 import iq.pharmacy.app.ui.components.SecondaryButton
 import iq.pharmacy.app.ui.components.Segmented
@@ -227,6 +232,33 @@ private fun RemindersRow(on: Boolean) {
             Text("قبل الموعد بيوم، وقبله بساعتين", style = AppType.caption, color = colors.muted)
         }
         AppSwitch(on)
+    }
+    if (on && stopsClosedApps) AutostartHint()
+}
+
+/** هواتف شاومي وريدمي توقف التطبيقات المغلقة، فلا يصل التذكير إلا بإذن التشغيل التلقائي. */
+private val stopsClosedApps = Build.MANUFACTURER.equals("xiaomi", ignoreCase = true)
+
+@Composable
+private fun AutostartHint() {
+    val context = LocalContext.current
+    Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 8.dp)) {
+        Text(
+            "حتى يصل التذكير والتطبيق مغلق، فعّل «التشغيل التلقائي» (Autostart) من إعدادات التطبيق.",
+            style = AppType.caption,
+            color = colors.muted,
+        )
+        LinkButton(
+            "افتح إعدادات التطبيق",
+            {
+                val app = Uri.fromParts("package", context.packageName, null)
+                try {
+                    context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app))
+                } catch (_: ActivityNotFoundException) {
+                    // هاتف بلا صفحة إعدادات للتطبيقات، ويبقى النص يشرح المطلوب
+                }
+            },
+        )
     }
 }
 

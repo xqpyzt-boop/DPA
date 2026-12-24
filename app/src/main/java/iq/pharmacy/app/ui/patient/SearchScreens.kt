@@ -34,6 +34,7 @@ import iq.pharmacy.app.core.medicines
 import iq.pharmacy.app.core.pricesOf
 import iq.pharmacy.app.core.provider
 import iq.pharmacy.app.core.providers
+import iq.pharmacy.app.core.searchScore
 import iq.pharmacy.app.ui.components.AppCard
 import iq.pharmacy.app.ui.components.AppScreen
 import iq.pharmacy.app.ui.components.AppTextField
@@ -85,7 +86,7 @@ fun SearchScreen(state: AppState) {
 
     val medicines = remember(query, state.providerAccount) {
         state.medicines()
-            .mapNotNull { item -> ArabicSearch.score(query, item.nameAr, item.nameEn, item.category)?.let { it to item } }
+            .mapNotNull { item -> item.searchScore(query)?.let { it to item } }
             .sortedBy { it.first }
             .map { it.second }
     }
@@ -108,7 +109,7 @@ fun SearchScreen(state: AppState) {
             AppTextField(
                 query, { query = it }, "اسم الدواء أو الطبيب أو المختبر",
                 Modifier.focusRequester(focus),
-                placeholder = "مثال: باراسيتامول",
+                placeholder = "مثال: بنادول",
                 imeAction = ImeAction.Search,
             )
         }
@@ -159,6 +160,9 @@ fun MedicineScreen(state: AppState, medicineId: String) {
                         Text(medicine.nameAr, style = AppType.screen)
                         if (medicine.nameEn.isNotBlank()) Text(medicine.nameEn, style = AppType.small, color = colors.muted)
                         Text("${medicine.category} · ${medicine.form}", style = AppType.small, color = colors.muted)
+                        if (medicine.brands.isNotBlank()) {
+                            Text("معروف باسم ${medicine.brands}", style = AppType.small, color = colors.muted)
+                        }
                     }
                 }
                 if (medicine.needsPrescription) {

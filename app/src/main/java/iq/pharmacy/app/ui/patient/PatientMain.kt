@@ -40,6 +40,7 @@ import iq.pharmacy.app.core.OrderRules
 import iq.pharmacy.app.core.OrderStatus
 import iq.pharmacy.app.core.ProviderType
 import iq.pharmacy.app.core.nextBooking
+import iq.pharmacy.app.core.sessionsToConfirm
 import iq.pharmacy.app.core.unreadNotices
 import iq.pharmacy.app.ui.components.AppCard
 import iq.pharmacy.app.ui.components.AttendanceCodeBox
@@ -104,6 +105,7 @@ fun HomeTab(state: AppState, openBookings: () -> Unit) {
     val gate = accountGate(state)
     val today = store.now().day
     val next = state.nextBooking(today)
+    val sessions = state.sessionsToConfirm(today)
     val order = state.orders.firstOrNull { it.byMe && it.isOpen }
 
     TabScreen {
@@ -135,6 +137,10 @@ fun HomeTab(state: AppState, openBookings: () -> Unit) {
                     )
                 }
             }
+        }
+        if (sessions.isNotEmpty()) {
+            item { SectionTitle(if (sessions.size == 1) "جلسة تنتظر تأكيدك" else "جلسات تنتظر تأكيدك") }
+            sessions.forEach { session -> item(key = session.id) { NextBooking(session, today) } }
         }
         if (order != null) {
             item { OrderStrip(order) { router.go(Routes.order(order.id)) } }
