@@ -148,9 +148,6 @@ object ReminderPlan {
     private const val TWO_HOURS = 120 * MINUTE
     private const val ONE_DAY = 24 * 60 * MINUTE
 
-    /** بعد هذا التأخر لا نذكّر بجرعة فائتة، حتى لا يأخذها المراجع قرب الجرعة التالية. */
-    private const val LATE_DOSE_MINUTES = 90
-
     /** ما حان وقته بعد [after] وحتى [until]. إذا بقي الهاتف مطفأً أياماً نكتفي بآخر يومين. */
     fun between(state: AppState, after: Long, until: Long, zone: ZoneId): List<Reminder> {
         val today = dayAt(until, zone)
@@ -194,9 +191,8 @@ object ReminderPlan {
     }
 
     private fun doseText(state: AppState, dose: DoseTime, now: Moment): ReminderText? {
-        val late = (now.day - dose.day) * 24 * 60 + now.minute - dose.minute
-        val waiting = state.dosesOn(dose.day).filter { it.minute == dose.minute && !it.taken }
-        if (waiting.isEmpty() || late > LATE_DOSE_MINUTES) return null
+        val waiting = state.dosesOn(dose.day).filter { it.minute == dose.minute && !it.taken && !it.isMissed(now) }
+        if (waiting.isEmpty()) return null
         return ReminderText(
             title = "موعد العلاج، ${Fmt.time(dose.minute)}",
             text = waiting.joinToString("\n") { (treatment) ->

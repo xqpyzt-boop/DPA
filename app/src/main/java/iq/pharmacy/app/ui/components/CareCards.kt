@@ -14,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import iq.pharmacy.app.core.AppState
 import iq.pharmacy.app.core.DoctorScript
 import iq.pharmacy.app.core.Fmt
 import iq.pharmacy.app.core.Given
@@ -25,6 +26,7 @@ import iq.pharmacy.app.core.ProviderType
 import iq.pharmacy.app.core.ScriptStatus
 import iq.pharmacy.app.core.Visit
 import iq.pharmacy.app.ui.icons.AppIcons
+import iq.pharmacy.app.ui.navigation.LocalApp
 import iq.pharmacy.app.ui.theme.AppType
 import iq.pharmacy.app.ui.theme.colors
 
@@ -126,6 +128,18 @@ private fun Labelled(label: String, content: @Composable () -> Unit) {
         Text(label, style = AppType.smallStrong, color = colors.muted)
         content()
     }
+}
+
+/** للتجربة فقط: الصيدليات المثال لا يوجد فيها من يصرف الوصفة. */
+@Composable
+fun TryDispense(state: AppState, script: DoctorScript) {
+    val store = LocalApp.current.store
+    if (script.status != ScriptStatus.SENT || state.isMine(script.pharmacyId)) return
+    NoteBox(
+        "للتجربة: هذه صيدلية مثال، فلا يوجد فيها من يصرف الوصفة.",
+        action = "اصرفها كأن الصيدلية فعلت",
+        onAction = { store.tryDispense(script.id) },
+    )
 }
 
 /** الصيدليات مرتبة حسب ما يتوفر عندها من الوصفة. يختار منها الطبيب، أو المراجع إذا أراد تغييرها. */
