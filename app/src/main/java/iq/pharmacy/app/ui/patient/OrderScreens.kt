@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import iq.pharmacy.app.core.AppState
 import iq.pharmacy.app.core.Fmt
+import iq.pharmacy.app.core.GeoPoint
 import iq.pharmacy.app.core.Order
 import iq.pharmacy.app.core.OrderRules
 import iq.pharmacy.app.core.OrderStatus
@@ -40,6 +41,7 @@ import iq.pharmacy.app.ui.components.ConfirmDialog
 import iq.pharmacy.app.ui.components.DeliveryPicker
 import iq.pharmacy.app.ui.components.DividerLine
 import iq.pharmacy.app.ui.components.EmptyState
+import iq.pharmacy.app.ui.components.GpsButton
 import iq.pharmacy.app.ui.components.IconTile
 import iq.pharmacy.app.ui.components.KeyValue
 import iq.pharmacy.app.ui.components.LocalMessage
@@ -111,7 +113,7 @@ fun CartScreen(state: AppState) {
                 "أرسل الطلب · ${Fmt.money(subtotal + fee)}",
                 {
                     gate {
-                        val id = store.placeOrder(delivery, address?.oneLine.orEmpty(), note, photo)
+                        val id = store.placeOrder(delivery, address?.oneLine.orEmpty(), note, photo, address?.point)
                         if (id != null) {
                             router.replace(Routes.order(id))
                             message("وصل طلبك إلى ${pharmacy.name}")
@@ -194,6 +196,7 @@ fun NewAddressScreen(state: AppState) {
     var area by rememberSaveable { mutableStateOf(state.area) }
     var details by rememberSaveable { mutableStateOf("") }
     var checked by rememberSaveable { mutableStateOf(false) }
+    var point by rememberSaveable { mutableStateOf("") }
     var picking by remember { mutableStateOf(false) }
 
     AppScreen(
@@ -205,7 +208,7 @@ fun NewAddressScreen(state: AppState) {
                 {
                     checked = true
                     if (details.isNotBlank()) {
-                        store.addAddress(title, governorate, area, details)
+                        store.addAddress(title, governorate, area, details, GeoPoint.parse(point))
                         router.back()
                     }
                 },
@@ -215,6 +218,19 @@ fun NewAddressScreen(state: AppState) {
         },
     ) {
         item { ChipFlow(listOf("البيت", "العمل", "بيت الأهل"), title) { title = it } }
+        item {
+            AppCard {
+                TwoLines(
+                    if (point.isEmpty()) "موقعك على الخريطة" else "حُدد موقعك على الخريطة",
+                    if (point.isEmpty()) "اضغط الزر وأنت في هذا العنوان، ليصل إليك المندوب." else "يصل إلى الصيدلية مع طلبك.",
+                )
+                GpsButton(if (point.isEmpty()) "حدد موقعي بالـGPS" else "أعد التحديد", primary = point.isEmpty(), goodMetres = 20f) { found, name ->
+                    point = found.point.text
+                    governorate = name.governorate
+                    area = name.area
+                }
+            }
+        }
         item { PickerField("المحافظة والمنطقة", "$governorate · $area", { picking = true }) }
         item {
             AppTextField(
@@ -413,7 +429,7 @@ fun QuotesScreen(state: AppState, requestId: String) {
                     PrimaryButton(
                         if (ready) "اختر هذه الصيدلية" else "أضف العنوان أولاً",
                         {
-                            val id = store.chooseQuote(request.id, quote.pharmacyId, delivery, address?.oneLine.orEmpty())
+                            val id = store.chooseQuote(request.id, quote.pharmacyId, delivery, address?.oneLine.orEmpty(), address?.point)
                             if (id != null) {
                                 router.replace(Routes.order(id))
                                 message("وصل طلبك إلى ${quote.pharmacyName}")

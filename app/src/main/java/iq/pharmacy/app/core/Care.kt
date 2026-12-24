@@ -34,6 +34,8 @@ data class PrescribedMedicine(
     /** ما صرفته الصيدلية: عدد العلب وسعر العلبة. */
     val quantity: Int = 0,
     val price: Int = 0,
+    /** أوقفه الطبيب بعد أن صُرف. يبقى في الوصفة لأن المراجع استلمه. */
+    val stopped: Boolean = false,
 ) {
     val schedule: String get() = scheduleText(times, days, food)
 }
@@ -44,6 +46,10 @@ private fun scheduleText(times: List<Int>, days: Int, food: Food): String = list
     if (days == 0) "مستمر" else "لمدة ${Fmt.days(days)}",
     if (food == Food.ANY) "" else food.label,
 ).filter { it.isNotEmpty() }.joinToString(" · ")
+
+/** تغيير أجراه الطبيب بعد صرف العلاج، ليبقى واضحاً ما كان وما صار. */
+@Serializable
+data class VisitChange(val day: Long, val minute: Int, val text: String)
 
 /** المراجعة كما يحفظها الطبيب ويراها المراجع. لا تصل إلى الصيدلية، لأن فيها التشخيص. */
 @Serializable
@@ -61,6 +67,7 @@ data class Visit(
     val diagnosis: String,
     val advice: String = "",
     val sample: Boolean = false,
+    val changes: List<VisitChange> = emptyList(),
 )
 
 @Serializable
@@ -127,10 +134,15 @@ data class Treatment(
     /** لمن العلاج إذا لم يكن لصاحب الهاتف، مثل «ابني يوسف». */
     val person: String = "",
     val stoppedOn: Long? = null,
+    /** أوقفه الطبيب أو كتب مكانه جرعة أخرى، فلا يستأنفه المراجع. */
+    val stoppedByDoctor: Boolean = false,
     /** الجرعات المأخوذة، بصيغة اليوم:ترتيب الجرعة. */
     val taken: Set<String> = emptySet(),
     val sample: Boolean = false,
+    /** العلاج في وصفة الطبيب. فارغ إذا كان هو نفسه [id]. */
+    val lineId: String = "",
 ) {
+    val line: String get() = lineId.ifEmpty { id }
     val schedule: String get() = scheduleText(times, days, food)
 }
 
@@ -235,10 +247,14 @@ fun AppState.visitOf(bookingId: String): Visit? = visits.firstOrNull { it.bookin
 
 fun AppState.scriptsOf(visitId: String): List<DoctorScript> = scripts.filter { it.visitId == visitId }
 
-/** يعدّل الطبيب المراجعة ما دام لم يُصرف منها شيء، ومنها الوصفة التي لم تتوفر في الصيدلية. */
-fun AppState.canEditVisit(visitId: String): Boolean = scriptsOf(visitId).none { it.status == ScriptStatus.DISPENSED }
+/** ما استلمه المراجع من هذه المراجعة ولم يوقفه الطبيب. */
+fun AppState.givenIn(visitId: String): List<PrescribedMedicine> = scriptsOf(visitId).flatMap { it.given }.filter { !it.stopped }
 
 data class PharmacyMatch(val pharmacy: Provider, val available: Int)
+
+/** وصفات كتبها طبيب على هذا الهاتف وأُرسلت إلى صيدلية مثال، فلا يستلمها أحد. للتجربة فقط. */
+fun AppState.scriptsAtExamples(): List<DoctorScript> =
+    scripts.filter { !it.sample && it.status == ScriptStatus.SENT && isMine(it.doctorId) && !isMine(it.pharmacyId) }
 
 /** الصيدليات مرتبة حسب ما يتوفر عندها من الوصفة، ثم الأقرب. لا نقدّم صيدلية لأي سبب آخر. */
 fun AppState.pharmaciesFor(medicines: List<PrescribedMedicine>, today: Long): List<PharmacyMatch> = providers()

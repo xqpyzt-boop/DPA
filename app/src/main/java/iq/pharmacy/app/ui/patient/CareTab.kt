@@ -229,10 +229,15 @@ fun TreatmentScreen(state: AppState, treatmentId: String) {
     AppScreen(title = treatment.name, onBack = router::back) {
         if (treatment.stoppedOn != null) {
             item {
-                NoteBox(
-                    "أوقفت هذا العلاج ${Fmt.date(treatment.stoppedOn, today)}، ولا يصلك تذكير به.",
-                    icon = AppIcons.Info, tone = Tone.WARN, action = "استئناف العلاج", onAction = { store.resumeTreatment(treatment.id) },
-                )
+                val on = Fmt.date(treatment.stoppedOn, today)
+                if (treatment.stoppedByDoctor) {
+                    NoteBox("أوقفه طبيبك أو غيّر جرعته $on. اتبع ما في «علاجي الحالي».", icon = AppIcons.Info, tone = Tone.WARN)
+                } else {
+                    NoteBox(
+                        "أوقفت هذا العلاج $on، ولا يصلك تذكير به.",
+                        icon = AppIcons.Info, tone = Tone.WARN, action = "استئناف العلاج", onAction = { store.resumeTreatment(treatment.id) },
+                    )
+                }
             }
         }
         item {

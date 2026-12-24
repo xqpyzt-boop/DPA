@@ -34,6 +34,7 @@ import iq.pharmacy.app.ui.components.IconTile
 import iq.pharmacy.app.ui.components.LinkButton
 import iq.pharmacy.app.ui.components.LocalMessage
 import iq.pharmacy.app.ui.components.NoteBox
+import iq.pharmacy.app.ui.components.openAppSettings
 import iq.pharmacy.app.ui.icons.AppIcons
 import iq.pharmacy.app.ui.navigation.LocalApp
 import iq.pharmacy.app.ui.theme.AppType
@@ -107,7 +108,7 @@ private fun ExactTimeHint() {
     }
     if (exact || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
     SettingsHint("قد يتأخر التذكير نحو 10 دقائق. ليصل في وقته تماماً، اسمح للتطبيق بالمنبهات.", "السماح بالمنبهات") {
-        openSettings(context, Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
+        context.openAppSettings(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
     }
 }
 
@@ -118,7 +119,7 @@ private val stopsClosedApps = Build.MANUFACTURER.equals("xiaomi", ignoreCase = t
 private fun AutostartHint() {
     val context = LocalContext.current
     SettingsHint("حتى يصل التذكير والتطبيق مغلق، فعّل «التشغيل التلقائي» (Autostart) من إعدادات التطبيق.", "افتح إعدادات التطبيق") {
-        openSettings(context, Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+        context.openAppSettings(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
     }
 }
 
@@ -127,13 +128,5 @@ private fun SettingsHint(text: String, action: String, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 8.dp)) {
         Text(text, style = AppType.caption, color = colors.muted)
         LinkButton(action, onClick)
-    }
-}
-
-private fun openSettings(context: Context, page: String) {
-    try {
-        context.startActivity(Intent(page, Uri.fromParts("package", context.packageName, null)))
-    } catch (_: ActivityNotFoundException) {
-        // هاتف بلا هذه الصفحة، ويبقى النص يشرح المطلوب
     }
 }

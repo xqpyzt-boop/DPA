@@ -36,6 +36,7 @@ object Routes {
 
     const val ATTENDANCE_CODE = "attendance-code"
     const val CLINIC_SETTINGS = "clinic-settings"
+    const val PLACE = "place"
     const val BILLING = "billing"
     const val NEW_STOCK = "new-stock"
     const val NEW_OFFER = "new-offer"

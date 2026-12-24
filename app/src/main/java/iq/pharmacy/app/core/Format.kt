@@ -53,6 +53,8 @@ object Fmt {
     fun distance(km: Double?): String =
         if (km == null) "" else String.format(Locale.US, "%.1f كم", km)
 
+    fun metres(n: Int): String = count(n, "متر واحد", "مترين", "أمتار", "متراً")
+
     fun rating(value: Double): String = String.format(Locale.US, "%.1f", value)
 
     /** 07701234567 ← 0770 123 4567 */

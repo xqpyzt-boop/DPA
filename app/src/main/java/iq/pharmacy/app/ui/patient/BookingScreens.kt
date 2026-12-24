@@ -197,6 +197,9 @@ fun BookingScreen(state: AppState, bookingId: String) {
 
     AppScreen(title = "تفاصيل الحجز", onBack = router::back) {
         item { BookingSummary(booking, today) }
+        state.provider(booking.providerId)?.takeIf { it.point != null || it.landmark.isNotBlank() }?.let { place ->
+            item { ProviderPlace(place) }
+        }
         if (booking.status == BookingStatus.NEEDS_PATIENT) {
             item {
                 PrimaryButton(

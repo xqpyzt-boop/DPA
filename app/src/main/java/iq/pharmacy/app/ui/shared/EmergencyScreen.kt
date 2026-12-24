@@ -157,8 +157,7 @@ private fun LocationCard(
                     style = AppType.title.copy(textDirection = TextDirection.Ltr),
                     color = colors.primaryText,
                 )
-                val metres = Fmt.count(location.accuracy.toInt().coerceAtLeast(1), "متر واحد", "مترين", "أمتار", "متراً")
-                Text("الدقة نحو $metres", style = AppType.small, color = colors.muted)
+                Text("الدقة نحو ${Fmt.metres(location.accuracy.toInt().coerceAtLeast(1))}", style = AppType.small, color = colors.muted)
             }
             !reader.turnedOn() -> TwoLines("خدمة الموقع مغلقة", "شغّل الموقع من إعدادات الهاتف السريعة ثم ارجع إلى هنا.")
             else -> TwoLines("نبحث عن موقعك…", "اتصل الآن ولا تنتظر. يظهر الموقع هنا حالما يجده الهاتف.")

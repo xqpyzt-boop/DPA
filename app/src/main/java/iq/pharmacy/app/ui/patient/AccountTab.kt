@@ -34,6 +34,7 @@ import iq.pharmacy.app.ui.components.ConfirmDialog
 import iq.pharmacy.app.ui.components.DividerLine
 import iq.pharmacy.app.ui.components.EmptyState
 import iq.pharmacy.app.ui.components.IconTile
+import iq.pharmacy.app.ui.components.LocationSheet
 import iq.pharmacy.app.ui.components.SecondaryButton
 import iq.pharmacy.app.ui.components.Segmented
 import iq.pharmacy.app.ui.components.TabScreen
@@ -51,7 +52,16 @@ import iq.pharmacy.app.ui.theme.colors
 fun AccountTab(state: AppState) {
     val router = LocalRouter.current
     val profile = state.profile
+    val store = LocalApp.current.store
+    var locating by remember { mutableStateOf(false) }
 
+    if (locating) {
+        LocationSheet(
+            state.governorate, state.area, { locating = false },
+            onGps = { found, name -> store.setGpsLocation(found.point, name) },
+            onPick = store::setLocation,
+        )
+    }
     TabScreen {
         item { TabTitle("حسابي") }
         if (profile == null) {
@@ -90,7 +100,9 @@ fun AccountTab(state: AppState) {
                         SettingRow(AppIcons.Lock, "تغيير كلمة السر") { router.go(Routes.PASSWORD) }
                         DividerLine()
                     }
-                    SettingRow(AppIcons.Pin, "العناوين المحفوظة", profile.addresses.size.toString()) { router.go(Routes.ADDRESSES) }
+                    SettingRow(AppIcons.Pin, "موقعي", listOf(state.governorate, state.area).joinToString(" · ")) { locating = true }
+                    DividerLine()
+                    SettingRow(AppIcons.Home, "العناوين المحفوظة", profile.addresses.size.toString()) { router.go(Routes.ADDRESSES) }
                     DividerLine()
                     SettingRow(AppIcons.Users, "أفراد العائلة", profile.family.size.toString()) { router.go(Routes.FAMILY) }
                 }
