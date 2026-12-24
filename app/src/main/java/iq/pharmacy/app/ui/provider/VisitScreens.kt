@@ -66,6 +66,7 @@ import iq.pharmacy.app.ui.components.TabScreen
 import iq.pharmacy.app.ui.components.TabTitle
 import iq.pharmacy.app.ui.components.TimeSheet
 import iq.pharmacy.app.ui.components.Tone
+import iq.pharmacy.app.ui.components.TryDispense
 import iq.pharmacy.app.ui.components.TwoLines
 import iq.pharmacy.app.ui.components.VisitCard
 import iq.pharmacy.app.ui.components.pharmacyChoices
@@ -357,7 +358,7 @@ private fun Suggestions(found: List<MedicineSuggestion>, allergies: String, type
             if (index > 0) DividerLine()
             SuggestionRow(
                 medicine.nameAr,
-                listOf(medicine.nameEn, medicine.form).filter { it.isNotBlank() }.joinToString(" · "),
+                medicine.details,
                 when {
                     Allergies.conflict(allergies, medicine) != null -> "حساسية" to Tone.DANGER
                     item.before > 0 -> "وصفته من قبل" to Tone.OK
@@ -396,7 +397,7 @@ private fun ChosenMedicine(name: String, medicine: Medicine?, onChange: () -> Un
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             TwoLines(
                 name,
-                if (medicine == null) "كتبته بنفسك" else listOf(medicine.nameEn, medicine.form).filter { it.isNotBlank() }.joinToString(" · "),
+                medicine?.details ?: "كتبته بنفسك",
                 Modifier.weight(1f),
             )
             LinkButton("تغيير", onChange)
@@ -450,7 +451,7 @@ fun VisitPharmacyScreen(state: AppState, bookingId: String) {
     val draft = rememberLast(state.drafts.firstOrNull { it.bookingId == bookingId }) ?: return MissingScreen()
     val matches = remember(draft.medicines, now.day) { state.pharmaciesFor(draft.medicines, now.day) }
     AppScreen(title = "الصيدلية التي تصرف الوصفة", onBack = router::back) {
-        item { Hint("الأقرب إلى إكمال الوصفة تظهر أولاً.") }
+        item { Hint("مرتبة حسب ما يتوفر عندها من الوصفة، ثم الأقرب.") }
         pharmacyChoices(matches, draft.medicines.size, now, draft.pharmacyId) { pharmacy ->
             store.editDraft(bookingId) { it.copy(pharmacyId = pharmacy.id) }
             router.back()
@@ -530,7 +531,7 @@ fun RecordScreen(state: AppState, visitId: String) {
                 }
             }
         }
-        visitDetails(visit, scripts, today) { }
+        visitDetails(visit, scripts, today) { TryDispense(state, it) }
         if (scripts.isNotEmpty()) {
             item {
                 Hint(

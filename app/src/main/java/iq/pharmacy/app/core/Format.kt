@@ -86,6 +86,9 @@ object Fmt {
 
     fun pharmacies(n: Int): String = count(n, "صيدلية واحدة", "صيدليتان", "صيدليات", "صيدلية")
 
+    /** يعزل النص اللاتيني، حتى لا يسحب إليه الأرقام العربية المجاورة: «Amlodipine 5 mg · 30 حبة». */
+    fun latin(text: String): String = "\u2066$text\u2069"
+
     /** أول حرفين يظهران في دائرة الصورة: «د. زينب كريم» ← «زك». */
     fun initials(name: String): String =
         name.split(" ").filter { it.isNotBlank() && it != "د." }.take(2).joinToString("") { it.take(1) }

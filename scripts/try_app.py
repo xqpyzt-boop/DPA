@@ -321,6 +321,7 @@ def tabs(phone):
     phone.shot("pharmacy-dark")
     phone.back()
     phone.tap("علاجي")
+    phone.tap("جرعات اليوم")
     phone.wait("علاجي الحالي")
     phone.shot("care-dark")
     phone.tap("الرئيسية")
@@ -426,7 +427,7 @@ def prescribe(phone):
     phone.tap_below("30 يوماً")
     phone.tap("أضف إلى الوصفة")
     phone.tap_below("اختر الصيدلية")
-    phone.wait("الأقرب إلى إكمال الوصفة تظهر أولاً.")
+    phone.wait("مرتبة حسب ما يتوفر عندها من الوصفة، ثم الأقرب.")
     phone.shot("choose-pharmacy")
     phone.tap_below("صيدلية الشفاء")
     phone.wait("حفظ وإرسال الوصفة")
@@ -434,6 +435,8 @@ def prescribe(phone):
     phone.tap("حفظ وإرسال الوصفة")
     phone.wait("بانتظار الصيدلية")
     phone.shot("record")
+    phone.tap_below("اصرفها كأن الصيدلية فعلت")
+    phone.wait("صُرف من هذه الوصفة، فلم تعد المراجعة قابلة للتعديل.")
 
 
 def pharmacy(phone):
@@ -535,9 +538,9 @@ def whole_loop(phone):
         phone.tap("أضف إلى الوصفة")
         phone.wait("اختر الصيدلية التي تصرف الوصفة")
     phone.tap_below("اختر الصيدلية")
-    phone.wait("صيدليتك")
-    phone.shot("my-pharmacy-first")
-    phone.tap("Baghdad")
+    phone.wait("يتوفر 1 من 2")
+    phone.shot("choose-my-pharmacy")
+    phone.tap_below("Baghdad")
     phone.tap("حفظ وإرسال الوصفة")
     phone.wait("بانتظار الصيدلية")
     phone.back()
@@ -597,8 +600,7 @@ def notifications(phone):
     adb("shell", "cmd", "statusbar", "expand-notifications")
     phone.tap("موعد العلاج، 8:00 م")
     # الضغط على التذكير يفتح جرعات اليوم، وفيها جرعة الثانية مسجّلة من زر الإشعار
-    phone.wait("أخذت", exact=False)
-    phone.wait("أخذتها")
+    phone.wait("جرعات اليوم: أخذت 2 من 3")
     phone.wait("حان وقتها")
     phone.shot("doses-from-reminder")
 
