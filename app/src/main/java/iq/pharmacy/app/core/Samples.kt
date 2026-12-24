@@ -71,7 +71,7 @@ internal object Samples {
         val medicine = amlodipine("${account.id}-medicine", given = true)
         val visit = Visit(
             id = "${account.id}-visit", bookingId = "${account.id}-0", doctorId = account.id, doctorName = account.displayName,
-            specialty = account.specialty, patientName = "مصطفى علي", byMe = false, day = now.day, minute = account.schedule.startMinute,
+            specialty = account.specialty, patientName = "مصطفى علي", byMe = false, day = now.day, minute = firstVisit(account),
             diagnosis = HYPERTENSION, advice = "مراجعة بعد شهر مع قراءات الضغط.", sample = true,
         )
         val script = script("${account.id}-script", visit, "ph-shifa", "صيدلية الشفاء", listOf(medicine)).copy(status = ScriptStatus.DISPENSED)
@@ -105,8 +105,11 @@ internal object Samples {
         day = visit.day, minute = visit.minute, sample = true,
     )
 
+    /** المراجعون المثال يأتون مساءً، مثل أغلب العيادات، حتى لو كان الدوام طول النهار. */
+    private fun firstVisit(account: ProviderAccount): Int = maxOf(account.schedule.startMinute, 16 * 60)
+
     fun clinicBookings(account: ProviderAccount, now: Moment): List<Booking> {
-        val start = account.schedule.startMinute
+        val start = firstVisit(account)
         val service = account.services.firstOrNull()?.name ?: "كشف أولي"
         val price = account.services.firstOrNull()?.price ?: account.fee
         fun one(

@@ -365,6 +365,16 @@ class CareTest {
     }
 
     @Test
+    fun `a new clinic can be booked on any day, even a holiday`() {
+        clock.time = LocalDateTime.of(2026, 12, 25, 21, 0) // الجمعة ليلاً
+        store.registerPatient("أحمد", phone = "07701234567")
+        store.activateProvider(doctor.copy(schedule = firstSchedule()))
+        val free = BookingRules.freeSlots(state.provider(clinicId)!!.schedule, today, store.now(), state.takenSlots(clinicId, today))
+        assertEquals(21 * 60 + 30, free.first())
+        assertEquals(16 * 60, state.bookings.first { it.providerId == clinicId }.minute)
+    }
+
+    @Test
     fun `one owner may have a clinic and a pharmacy`() {
         store.activateProvider(doctor)
         store.activateProvider(pharmacy)

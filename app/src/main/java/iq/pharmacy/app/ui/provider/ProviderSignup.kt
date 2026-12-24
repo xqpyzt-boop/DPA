@@ -142,7 +142,7 @@ fun ProviderSignupScreen(state: AppState) {
                                 phone = number.orEmpty(),
                                 licensePhoto = photo,
                                 freeFromDay = store.now().day,
-                                schedule = firstSchedule(type),
+                                schedule = firstSchedule(),
                             ),
                         )
                         step = DONE
