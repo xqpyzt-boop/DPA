@@ -222,6 +222,18 @@ class CareTest {
     }
 
     @Test
+    fun `a missed dose is never offered as the next one`() {
+        val treatment = Treatments.start(medicine("ibuprofen", 8 * 60, 20 * 60), "v", "", Moment(today, 0, 0))
+        val doses = Treatments.dosesOn(treatment, today)
+        fun nextAt(minute: Int) = doses.nextDose(Moment(today, minute, 0))?.minute
+        assertEquals(8 * 60, nextAt(6 * 60))
+        assertEquals(8 * 60, nextAt(9 * 60 + 30))
+        assertEquals(20 * 60, nextAt(9 * 60 + 31))
+        assertTrue(doses.first().isMissed(Moment(today, 12 * 60, 0)))
+        assertNull(nextAt(22 * 60))
+    }
+
+    @Test
     fun `a dose reminder arrives on time and never late`() {
         store.registerPatient("أحمد")
         store.setReminders(true)
@@ -309,6 +321,18 @@ class CareTest {
         assertTrue(offered())
         store.putStock(StockItem("paracetamol", 1_500, quantity = 0, expiresOn = today + 100))
         assertFalse(offered())
+    }
+
+    @Test
+    fun `pharmacies are ordered by what they have, not by who owns them`() {
+        store.activateProvider(pharmacy)
+        val wanted = listOf(medicine("amlodipine", 8 * 60), medicine("omeprazole", 8 * 60))
+        val matches = state.pharmaciesFor(wanted, today)
+        assertEquals(matches.map { it.available }.sortedDescending(), matches.map { it.available })
+        assertEquals(1, matches.first { it.pharmacy.id == shopId }.available)
+        assertEquals(2, matches.first().available)
+        // عند التساوي تظهر الأقرب
+        assertEquals("ph-shifa", state.pharmaciesFor(listOf(medicine("omeprazole", 8 * 60)), today).first().pharmacy.id)
     }
 
     @Test

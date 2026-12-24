@@ -29,6 +29,7 @@ import iq.pharmacy.app.core.Treatments
 import iq.pharmacy.app.core.Visit
 import iq.pharmacy.app.core.activeTreatments
 import iq.pharmacy.app.core.dosesOn
+import iq.pharmacy.app.core.nextDose
 import iq.pharmacy.app.core.pharmaciesFor
 import iq.pharmacy.app.core.scriptsOf
 import iq.pharmacy.app.ui.components.AppCard
@@ -53,6 +54,7 @@ import iq.pharmacy.app.ui.components.TabScreen
 import iq.pharmacy.app.ui.components.TabTitle
 import iq.pharmacy.app.ui.components.TimeSheet
 import iq.pharmacy.app.ui.components.Tone
+import iq.pharmacy.app.ui.components.TryDispense
 import iq.pharmacy.app.ui.components.TwoLines
 import iq.pharmacy.app.ui.components.VisitCard
 import iq.pharmacy.app.ui.components.pharmacyChoices
@@ -106,17 +108,10 @@ private fun LazyListScope.treatments(state: AppState, now: Moment) {
     past.forEach { treatment -> item(key = treatment.id) { TreatmentCard(treatment, now.day) } }
 }
 
-private fun Dose.isMissed(now: Moment): Boolean = !taken && now.minute - minute > MISSED_AFTER
-
-private const val MISSED_AFTER = 90
-
 @Composable
 private fun DayProgress(taken: Int, total: Int) {
     AppCard(padding = 14.dp, spacing = 10.dp) {
-        Text(
-            if (taken == total) "أخذت كل جرعات اليوم" else "أخذت $taken من ${Fmt.doses(total)} اليوم",
-            style = AppType.heading,
-        )
+        Text(if (taken == total) "أخذت كل جرعات اليوم" else "جرعات اليوم: أخذت $taken من $total", style = AppType.heading)
         ProgressBar(taken / total.toFloat())
     }
 }
@@ -185,13 +180,18 @@ fun TodayDoses(doses: List<Dose>, onOpen: () -> Unit) {
     val store = LocalApp.current.store
     val message = LocalMessage.current
     val now = store.now()
-    val next = doses.firstOrNull { !it.taken }
+    val next = doses.nextDose(now)
+    val missed = doses.count { it.isMissed(now) }
     AppCard(onClick = onOpen, padding = 14.dp) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconTile(AppIcons.Pill)
             TwoLines(
                 "علاجك اليوم",
-                if (next == null) "أخذت كل جرعات اليوم" else "${Fmt.time(next.minute)} · ${next.treatment.title()}، ${next.treatment.dose}",
+                when {
+                    next != null -> "${Fmt.time(next.minute)} · ${next.treatment.title()}، ${next.treatment.dose}"
+                    missed > 0 -> "فاتتك ${Fmt.doses(missed)} اليوم"
+                    else -> "أخذت كل جرعات اليوم"
+                },
                 Modifier.weight(1f),
             )
             // لا يظهر الزر قبل وقت الجرعة بأكثر من ساعة، حتى لا تُسجَّل بالخطأ
@@ -204,7 +204,10 @@ fun TodayDoses(doses: List<Dose>, onOpen: () -> Unit) {
                     },
                 )
             } else {
-                Badge("${doses.count { it.taken }} من ${doses.size}", if (next == null) Tone.OK else Tone.INFO)
+                Badge(
+                    "${doses.count { it.taken }} من ${doses.size}",
+                    if (next != null) Tone.INFO else if (missed > 0) Tone.WARN else Tone.OK,
+                )
             }
         }
     }
@@ -325,13 +328,7 @@ fun VisitScreen(state: AppState, visitId: String) {
                     Modifier.fillMaxWidth(), icon = AppIcons.Repeat,
                 )
             }
-            if (script.status == ScriptStatus.SENT && !state.isMine(script.pharmacyId)) {
-                NoteBox(
-                    "للتجربة: هذه صيدلية مثال، فلا يوجد فيها من يصرف الوصفة.",
-                    action = "اصرفها كأن الصيدلية فعلت",
-                    onAction = { store.tryDispense(script.id) },
-                )
-            }
+            TryDispense(state, script)
         }
     }
 }
@@ -350,7 +347,7 @@ fun MoveScriptScreen(state: AppState, scriptId: String) {
     AppScreen(title = "اختر صيدلية أخرى", onBack = router::back) {
         item {
             Text(
-                "تنتقل إليها ${Fmt.medicines(wanted.size)} من وصفة ${script.doctorName}.",
+                "ينتقل إليها ${Fmt.medicines(wanted.size)} من وصفة ${script.doctorName}.",
                 style = AppType.body,
                 color = colors.muted,
             )

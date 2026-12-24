@@ -351,7 +351,7 @@ fun StockItemScreen(state: AppState, medicineId: String) {
             )
         },
     ) {
-        item { AppCard(padding = 14.dp) { TwoLines(medicine.nameAr, listOf(medicine.nameEn, medicine.form).filter { it.isNotBlank() }.joinToString(" · ")) } }
+        item { AppCard(padding = 14.dp) { TwoLines(medicine.nameAr, medicine.details) } }
         item { PriceField(price, { price = it }, "سعر العلبة") }
         item {
             AppTextField(
