@@ -150,6 +150,15 @@ def emergency(phone):
     adb("emu", "geo", "fix", "44.4009", "33.2989", check=False)
     phone.wait("الدقة نحو", exact=False, seconds=40)
     phone.shot("emergency")
+    # يفتح لوحة الاتصال بالرقم فقط، ولا يتصل
+    phone.tap("اتصل بالطوارئ 911")
+    time.sleep(3)
+    phone.shot("dialer")
+    top = adb("shell", "dumpsys", "activity", "activities")
+    if not re.search(r"(ResumedActivity|topResumedActivity).*dialer", top, re.IGNORECASE):
+        raise AssertionError("لم تفتح لوحة الاتصال")
+    adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/iq.pharmacy.app.MainActivity")
+    phone.wait("اتصل بالطوارئ 911")
     phone.back()
 
 

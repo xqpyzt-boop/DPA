@@ -52,7 +52,6 @@ import iq.pharmacy.app.ui.icons.AppIcons
 import iq.pharmacy.app.ui.navigation.LocalApp
 import iq.pharmacy.app.ui.navigation.LocalRouter
 import iq.pharmacy.app.ui.navigation.Routes
-import iq.pharmacy.app.ui.patient.MissingScreen
 import iq.pharmacy.app.ui.patient.SettingRow
 import iq.pharmacy.app.ui.patient.SettingsGroup
 import iq.pharmacy.app.ui.patient.commonSettings
@@ -78,7 +77,8 @@ private fun tabsFor(type: ProviderType): List<ProviderTab> = when (type) {
 
 @Composable
 fun ProviderMain(state: AppState) {
-    val account = state.providerAccount ?: return MissingScreen()
+    // يختفي الحساب لحظة حذفه، قبل الانتقال إلى شاشة الترحيب
+    val account = state.providerAccount ?: return
     val tabs = tabsFor(account.type)
     var index by rememberSaveable { mutableIntStateOf(0) }
     val holder = rememberSaveableStateHolder()

@@ -24,6 +24,7 @@ import iq.pharmacy.app.core.AppState
 import iq.pharmacy.app.core.ArabicSearch
 import iq.pharmacy.app.core.Fmt
 import iq.pharmacy.app.core.Medicine
+import iq.pharmacy.app.core.Mode
 import iq.pharmacy.app.core.PharmacyPrice
 import iq.pharmacy.app.core.Provider
 import iq.pharmacy.app.core.ProviderType
@@ -207,7 +208,13 @@ private fun PriceCard(state: AppState, medicine: Medicine, price: PharmacyPrice,
 
 /** يضيف الدواء، ويسأل أولاً إذا كانت السلة لصيدلية أخرى. */
 @Composable
-private fun AddToCartButton(state: AppState, pharmacyId: String, medicine: Medicine, modifier: Modifier = Modifier) {
+private fun AddToCartButton(
+    state: AppState,
+    pharmacyId: String,
+    medicine: Medicine,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
     val store = LocalApp.current.store
     val message = LocalMessage.current
     var asking by remember { mutableStateOf(false) }
@@ -218,7 +225,7 @@ private fun AddToCartButton(state: AppState, pharmacyId: String, medicine: Medic
     if (inCart > 0) {
         SecondaryButton("في السلة: $inCart · أضف واحداً", add, modifier, icon = AppIcons.Bag)
     } else {
-        PrimaryButton("أضف إلى السلة", add, modifier, icon = AppIcons.Bag)
+        PrimaryButton("أضف إلى السلة", add, modifier, enabled = enabled, icon = AppIcons.Bag)
     }
     if (asking) {
         ConfirmDialog(
@@ -282,6 +289,8 @@ fun ProviderScreen(state: AppState, providerId: String) {
     val gate = accountGate(state)
     val provider = state.provider(providerId) ?: return MissingScreen()
     val books = provider.type.takesBookings
+    // صاحب الحساب يعاين صفحته فقط، ولا يحجز عند نفسه من لوحة العمل
+    val preview = provider.mine && state.mode == Mode.PROVIDER
     val cartHere = state.cart.pharmacyId == provider.id && state.cart.lines.isNotEmpty()
 
     AppScreen(
@@ -289,6 +298,7 @@ fun ProviderScreen(state: AppState, providerId: String) {
         onBack = router::back,
         action = { CartButton(state) },
         bottom = when {
+            preview -> null
             provider.type == ProviderType.DOCTOR -> {
                 {
                     PrimaryButton(
@@ -306,6 +316,7 @@ fun ProviderScreen(state: AppState, providerId: String) {
             else -> null
         },
     ) {
+        if (preview) item { NoteBox("هكذا تظهر صفحتك للمراجعين. الأزرار تعمل من حساب المراجع فقط.") }
         item { ProviderHeader(provider) }
         item { ProviderHours(provider) }
         if (provider.about.isNotBlank()) {
@@ -319,7 +330,7 @@ fun ProviderScreen(state: AppState, providerId: String) {
         if (books && provider.type != ProviderType.DOCTOR) {
             item { SectionTitle("الخدمات والأسعار") }
             item {
-                ServiceList(provider.services) { service ->
+                ServiceList(provider.services, enabled = !preview) { service ->
                     gate { router.go(Routes.book(provider.id, service.id)) }
                 }
             }
@@ -339,7 +350,7 @@ fun ProviderScreen(state: AppState, providerId: String) {
                                 )
                                 Text(Fmt.money(stock.price), style = AppType.strong)
                             }
-                            AddToCartButton(state, provider.id, medicine, Modifier.fillMaxWidth())
+                            AddToCartButton(state, provider.id, medicine, Modifier.fillMaxWidth(), enabled = !preview)
                         }
                     }
                 }
@@ -403,13 +414,13 @@ private fun ProviderHours(provider: Provider) {
 }
 
 @Composable
-private fun ServiceList(services: List<Service>, onBook: (Service) -> Unit) {
+private fun ServiceList(services: List<Service>, enabled: Boolean, onBook: (Service) -> Unit) {
     AppCard(padding = 14.dp) {
         services.forEachIndexed { index, service ->
             if (index > 0) DividerLine()
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 TwoLines(service.name, Fmt.money(service.price), Modifier.weight(1f))
-                PrimaryButton("احجز", { onBook(service) })
+                PrimaryButton("احجز", { onBook(service) }, enabled = enabled)
             }
         }
     }

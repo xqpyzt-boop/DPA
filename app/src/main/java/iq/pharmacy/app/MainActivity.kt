@@ -39,7 +39,8 @@ class MainActivity : ComponentActivity() {
             val dark = isDark(state.appearance)
             // ساعة الهاتف وبطاريته تبقى واضحة حتى لو خالف المظهر المختار إعداد الهاتف
             LaunchedEffect(dark) {
-                val bars = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark }
+                val clear = Color.TRANSPARENT
+                val bars = if (dark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear)
                 enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
             }
             PharmacyTheme(dark) {
