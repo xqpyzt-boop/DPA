@@ -8,6 +8,7 @@ import json
 import pathlib
 import subprocess
 import sys
+import time
 
 from playwright.sync_api import sync_playwright
 
@@ -22,6 +23,7 @@ class Till:
         self.page = page
         self.errors = []
         self.count = 0
+        self.keys = page.context.new_cdp_session(page)
         page.on("pageerror", lambda e: self.errors.append(str(e)))
 
     def open(self):
@@ -29,9 +31,18 @@ class Till:
         self.page.wait_for_selector("[data-ready]", state="attached", timeout=8000)
 
     def scan(self, code):
-        """القارئ يكتب الحروف متتابعة ثم Enter."""
-        self.page.keyboard.type(code, delay=4)
-        self.page.keyboard.press("Enter")
+        """القارئ يرسل حرفاً كل 4 ميلي ثانية ثم Enter. نرسل مع كل حرف وقته كما يفعل نظام التشغيل، فلا يؤثر بطء الجهاز."""
+        start = time.time()
+        for index, char in enumerate([*code, "\r"]):
+            key = {
+                "key": "Enter" if char == "\r" else char,
+                "code": "Enter" if char == "\r" else f"Digit{char}" if char.isdigit() else f"Key{char.upper()}",
+                "windowsVirtualKeyCode": ord(char.upper()),
+                "modifiers": 8 if char.isupper() else 0,
+                "timestamp": start + index * 0.004,
+            }
+            self.keys.send("Input.dispatchKeyEvent", {"type": "keyDown", "text": char, **key})
+            self.keys.send("Input.dispatchKeyEvent", {"type": "keyUp", **key})
         self.page.wait_for_timeout(200)
 
     def click(self, text, inside="body"):

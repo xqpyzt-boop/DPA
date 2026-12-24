@@ -20,6 +20,10 @@ function sent(event) {
 
 const FAST = 45 // ميلي ثانية بين حرف وآخر، ولا يصل إليها من يكتب بيده
 const LEAST = 6
+const QUIET = 200 // بعدها نعدّ المسح منتهياً إذا لم يرسل القارئ Enter
+
+/** الحاسوب البطيء قد يتأخر في تسليم الحروف، فلا نقطع الرمز وبقيته في الطريق. */
+const moreComing = () => navigator.scheduling?.isInputPending?.() ?? false
 
 export function listenToScanner(onScan) {
   let text = '', first = 0, last = 0, field = null, before = '', timer = 0
@@ -57,6 +61,9 @@ export function listenToScanner(onScan) {
     last = event.timeStamp
     clearTimeout(timer)
     // بعض القارئات لا ترسل Enter في النهاية
-    timer = setTimeout(() => { if (text.length >= 8 && isScan()) finish() }, 140)
+    timer = setTimeout(function end() {
+      if (moreComing()) timer = setTimeout(end, 20)
+      else if (text.length >= 8 && isScan()) finish()
+    }, QUIET)
   }, true)
 }
