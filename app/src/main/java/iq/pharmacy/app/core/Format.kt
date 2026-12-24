@@ -77,6 +77,13 @@ object Fmt {
 
     fun medicines(n: Int): String = count(n, "دواء واحد", "دواءان", "أدوية", "دواءً")
 
+    fun doses(n: Int): String = count(n, "جرعة واحدة", "جرعتان", "جرعات", "جرعة")
+
+    fun boxes(n: Int): String = count(n, "علبة واحدة", "علبتان", "علب", "علبة")
+
+    /** شهر انتهاء الصلاحية كما يُطبع على العلبة: 10/2028 */
+    fun expiry(day: Long): String = LocalDate.ofEpochDay(day).let { "${it.monthValue}/${it.year}" }
+
     fun pharmacies(n: Int): String = count(n, "صيدلية واحدة", "صيدليتان", "صيدليات", "صيدلية")
 
     /** أول حرفين يظهران في دائرة الصورة: «د. زينب كريم» ← «زك». */

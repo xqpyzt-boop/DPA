@@ -1,13 +1,5 @@
 package iq.pharmacy.app.ui.patient
 
-import android.Manifest
-import android.content.ActivityNotFoundException
-import android.content.Intent
-import android.net.Uri
-import android.os.Build
-import android.provider.Settings
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,7 +9,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,7 +20,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
@@ -38,16 +28,12 @@ import iq.pharmacy.app.BuildConfig
 import iq.pharmacy.app.core.AppState
 import iq.pharmacy.app.core.Appearance
 import iq.pharmacy.app.core.Fmt
-import iq.pharmacy.app.data.Notifications
 import iq.pharmacy.app.ui.components.AppCard
-import iq.pharmacy.app.ui.components.AppSwitch
 import iq.pharmacy.app.ui.components.Avatar
 import iq.pharmacy.app.ui.components.ConfirmDialog
 import iq.pharmacy.app.ui.components.DividerLine
 import iq.pharmacy.app.ui.components.EmptyState
 import iq.pharmacy.app.ui.components.IconTile
-import iq.pharmacy.app.ui.components.LinkButton
-import iq.pharmacy.app.ui.components.LocalMessage
 import iq.pharmacy.app.ui.components.SecondaryButton
 import iq.pharmacy.app.ui.components.Segmented
 import iq.pharmacy.app.ui.components.TabScreen
@@ -56,13 +42,13 @@ import iq.pharmacy.app.ui.icons.AppIcons
 import iq.pharmacy.app.ui.navigation.LocalApp
 import iq.pharmacy.app.ui.navigation.LocalRouter
 import iq.pharmacy.app.ui.navigation.Routes
+import iq.pharmacy.app.ui.provider.AccountRows
 import iq.pharmacy.app.ui.shared.TextPages
 import iq.pharmacy.app.ui.theme.AppType
 import iq.pharmacy.app.ui.theme.colors
 
 @Composable
 fun AccountTab(state: AppState) {
-    val app = LocalApp.current
     val router = LocalRouter.current
     val profile = state.profile
 
@@ -112,14 +98,10 @@ fun AccountTab(state: AppState) {
         }
         item {
             SettingsGroup("مقدم الخدمة") {
-                val account = state.providerAccount
-                if (account == null) {
+                if (state.accounts.isEmpty()) {
                     SettingRow(AppIcons.Stethoscope, "سجّل عيادتك أو صيدليتك") { router.go(Routes.PROVIDER_SIGNUP) }
                 } else {
-                    SettingRow(AppIcons.Repeat, "الانتقال إلى ${account.displayName}") {
-                        app.store.openProviderSide()
-                        router.restart(Routes.PROVIDER)
-                    }
+                    AccountRows(state.accounts)
                 }
             }
         }
@@ -197,68 +179,6 @@ private fun AppearanceRow(selected: Appearance) {
             Text("المظهر", style = AppType.body)
         }
         Segmented(Appearance.entries.map { it to it.label }, selected, store::setAppearance, Modifier.fillMaxWidth())
-    }
-}
-
-@Composable
-private fun RemindersRow(on: Boolean) {
-    val store = LocalApp.current.store
-    val context = LocalContext.current
-    val message = LocalMessage.current
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        store.setReminders(granted)
-        if (!granted) message("اسمح بالإشعارات من إعدادات الهاتف أولاً")
-    }
-    fun change(wanted: Boolean) {
-        when {
-            !wanted -> store.setReminders(false)
-            Notifications.allowed(context) -> store.setReminders(true)
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> ask.launch(Manifest.permission.POST_NOTIFICATIONS)
-            else -> message("اسمح بالإشعارات من إعدادات الهاتف أولاً")
-        }
-    }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 58.dp)
-            .toggleable(value = on, role = Role.Switch, onValueChange = ::change)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconTile(AppIcons.Bell, size = 34.dp)
-        Column(Modifier.weight(1f)) {
-            Text("تذكير المواعيد", style = AppType.body)
-            Text("قبل الموعد بيوم، وقبله بساعتين", style = AppType.caption, color = colors.muted)
-        }
-        AppSwitch(on)
-    }
-    if (on && stopsClosedApps) AutostartHint()
-}
-
-/** هواتف شاومي وريدمي توقف التطبيقات المغلقة، فلا يصل التذكير إلا بإذن التشغيل التلقائي. */
-private val stopsClosedApps = Build.MANUFACTURER.equals("xiaomi", ignoreCase = true)
-
-@Composable
-private fun AutostartHint() {
-    val context = LocalContext.current
-    Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 8.dp)) {
-        Text(
-            "حتى يصل التذكير والتطبيق مغلق، فعّل «التشغيل التلقائي» (Autostart) من إعدادات التطبيق.",
-            style = AppType.caption,
-            color = colors.muted,
-        )
-        LinkButton(
-            "افتح إعدادات التطبيق",
-            {
-                val app = Uri.fromParts("package", context.packageName, null)
-                try {
-                    context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app))
-                } catch (_: ActivityNotFoundException) {
-                    // هاتف بلا صفحة إعدادات للتطبيقات، ويبقى النص يشرح المطلوب
-                }
-            },
-        )
     }
 }
 
