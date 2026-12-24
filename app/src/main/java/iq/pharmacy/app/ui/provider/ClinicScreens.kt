@@ -89,6 +89,7 @@ fun ClinicHomeTab(state: AppState, account: ProviderAccount) {
 
     TabScreen {
         item { ProviderGreeting(state, account) }
+        placeReminder(account)
         item { FreePeriodCard(account) }
         if (BookingRules.standing(account.disputes) != Standing.GOOD) {
             item { StandingNote(account.disputes) }
