@@ -12,6 +12,7 @@ import time
 import xml.etree.ElementTree as ET
 
 PACKAGE = "iq.pharmacy.app.trial"
+PREVIOUS = pathlib.Path("previous-release/Pharmacy-trial.apk")
 OUT = pathlib.Path("report/screens")
 EPOCH = datetime.date(1970, 1, 1).toordinal()
 
@@ -732,9 +733,39 @@ SCENARIOS = [
 ]
 
 
+def upgrade(apk):
+    """من عنده النسخة السابقة يثبّت الجديدة فوقها ويجد بياناته. يعيد النتيجة للتقرير، ثم يترك الهاتف بلا بيانات."""
+    if not PREVIOUS.exists():
+        return "لا توجد نسخة سابقة"
+    adb("install", str(PREVIOUS))
+    open_app()
+    phone = Phone()
+    phone.tap("مراجع")
+    phone.fill("الاسم الكامل", "Old Version")
+    phone.fill("رقم الهاتف", "07701234567")
+    phone.tap("أرسل رمز التحقق")
+    phone.wait("اكتب الرمز المرسل إلى الرقم")
+    phone.type("1234")
+    phone.wait("اطلب بالوصفة")
+    try:
+        adb("install", "-r", apk)
+    except RuntimeError as error:
+        adb("uninstall", PACKAGE)
+        if "INSTALL_FAILED_UPDATE_INCOMPATIBLE" in str(error):
+            return "مفتاح التوقيع مختلف، فلا تُثبَّت فوق النسخة السابقة"
+        raise
+    open_app()
+    phone.wait("اطلب بالوصفة")
+    phone.tap("حسابي")
+    phone.wait("Old Version")
+    adb("shell", "pm", "clear", PACKAGE)
+    return "تُثبَّت فوق النسخة السابقة وتبقى البيانات"
+
+
 def main():
     apk = sys.argv[1]
     OUT.mkdir(parents=True, exist_ok=True)
+    (OUT.parent / "upgrade.txt").write_text(upgrade(apk) + "\n", encoding="utf-8")
     adb("install", "-r", apk)
     adb("logcat", "-c", check=False)
     # يوم أحد في العاشرة صباحاً: العيادات تعمل مساءه، وجرعة الثامنة فات وقتها
