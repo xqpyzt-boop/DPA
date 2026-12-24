@@ -19,7 +19,7 @@ android {
         targetSdk = 36
         // يمرّره GitHub Actions حتى يقبل الهاتف كل نسخة جديدة فوق القديمة
         versionCode = providers.gradleProperty("buildNumber").orNull?.toIntOrNull() ?: 1
-        versionName = "0.2.0"
+        versionName = "0.3.0"
     }
 
     buildTypes {

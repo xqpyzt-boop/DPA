@@ -1,6 +1,7 @@
 package iq.pharmacy.app.data
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.AtomicFile
 import android.util.Log
 import iq.pharmacy.app.core.AppState
@@ -29,6 +30,7 @@ class AppContainer(context: Context) {
     val images = ImageStore(context)
     val location = LocationReader(context)
     val reminders = Reminders(context, store)
+    private var locatedAt = 0L
 
     /** ما ضغطه المستخدم في الإشعار، وتفتحه الواجهة حالما تظهر. */
     val opened = MutableStateFlow("")
@@ -45,12 +47,30 @@ class AppContainer(context: Context) {
         }
     }
 
+    /** يجدد موقع المراجع إذا حدده بالـGPS من قبل، مرة كل عشر دقائق على الأكثر. */
+    suspend fun refreshLocation() {
+        val state = store.state.value
+        val last = state.point
+        if (last == null || !state.autoLocation || !location.allowed() || !location.turnedOn()) return
+        if (locatedAt != 0L && SystemClock.elapsedRealtime() - locatedAt < TEN_MINUTES) return
+        val found = location.find(goodMetres = 100f, seconds = 15) ?: return
+        locatedAt = SystemClock.elapsedRealtime()
+        val name = found.name ?: return
+        // قد يختار مكاناً بيده أثناء البحث، فاختياره أولى
+        if (store.state.value.point == last && found.point.kmTo(last) > MOVED_KM) store.setGpsLocation(found.point, name)
+    }
+
     @Synchronized
     fun save() = file.write(store.state.value)
 
     fun deleteEverything() {
         store.deleteEverything()
         images.clear()
+    }
+
+    private companion object {
+        const val TEN_MINUTES = 10 * 60 * 1_000L
+        const val MOVED_KM = 0.2
     }
 }
 
