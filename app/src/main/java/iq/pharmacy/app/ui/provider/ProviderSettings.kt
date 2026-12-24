@@ -45,6 +45,7 @@ import iq.pharmacy.app.ui.components.TabScreen
 import iq.pharmacy.app.ui.components.TabTitle
 import iq.pharmacy.app.ui.components.Tone
 import iq.pharmacy.app.ui.components.TwoLines
+import iq.pharmacy.app.ui.components.halfHours
 import iq.pharmacy.app.ui.icons.AppIcons
 import iq.pharmacy.app.ui.navigation.LocalApp
 import iq.pharmacy.app.ui.navigation.LocalRouter
@@ -53,9 +54,6 @@ import iq.pharmacy.app.ui.patient.MissingScreen
 import iq.pharmacy.app.ui.patient.OfferCard
 import iq.pharmacy.app.ui.theme.AppType
 import iq.pharmacy.app.ui.theme.colors
-
-/** كل نصف ساعة من اليوم، لاختيار بداية الدوام ونهايته. */
-private val halfHours = (0..24 * 60 step 30).toList()
 
 private fun timeLabel(minute: Int): String = if (minute == 24 * 60) "12:00 منتصف الليل" else Fmt.time(minute)
 

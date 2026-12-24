@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>نظام بيع الصيدلية</title>
+<meta name="claude:search" content="نظام بيع للصيدليات يعمل في المتصفح: يمسح الصيدلي باركود العلبة فيظهر السعر وتاريخ الانتهاء والكمية المتبقية، ثم يبيع ويطبع الوصل. فيه مخزن ووصفات أطباء وفواتير وتقارير. واجهة عربية بالأزرق والأبيض. Pharmacy point of sale, cashier, barcode scanner, inventory.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="top"></header>
+<div id="notice"></div>
+<main id="main"></main>
+<div id="quick" hidden><span>المجموع <b></b></span><button type="button" class="primary" data-do="sellPrint">بيع</button></div>
+<dialog id="dialog"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="paper" aria-hidden="true"></div>
+<noscript>يحتاج هذا النظام إلى JavaScript. افتحه في Chrome أو Edge.</noscript>
+<script type="module" src="app.js"></script>
+</body>
+</html>

@@ -5,14 +5,13 @@ import android.util.AtomicFile
 import android.util.Log
 import iq.pharmacy.app.core.AppState
 import iq.pharmacy.app.core.AppStore
-import iq.pharmacy.app.core.ReminderPlan
 import java.io.File
 import java.io.IOException
 import java.time.Clock
-import java.time.ZoneId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -25,23 +24,29 @@ import kotlinx.serialization.json.Json
 class AppContainer(context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val file = StateFile(context)
-    private val scheduler = ReminderScheduler(context)
 
     val store = AppStore(file.read() ?: AppState(), Clock.systemDefaultZone())
     val images = ImageStore(context)
     val location = LocationReader(context)
+    val reminders = Reminders(context, store)
+
+    /** ما ضغطه المستخدم في الإشعار، وتفتحه الواجهة حالما تظهر. */
+    val opened = MutableStateFlow("")
 
     fun start() {
         scope.launch {
-            store.state.drop(1).conflate().collect { file.write(it) }
+            store.state.drop(1).conflate().collect { save() }
         }
         scope.launch {
             store.state
-                .map { ReminderPlan.of(it, store.now(), ZoneId.systemDefault()) }
+                .map { Triple(it.remindersOn, it.bookings, it.treatments) }
                 .distinctUntilChanged()
-                .collect { scheduler.schedule(it, store.now().millis) }
+                .collect { reminders.sync() }
         }
     }
+
+    @Synchronized
+    fun save() = file.write(store.state.value)
 
     fun deleteEverything() {
         store.deleteEverything()

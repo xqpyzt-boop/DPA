@@ -21,13 +21,15 @@ import androidx.compose.ui.unit.dp
 import iq.pharmacy.app.core.AppState
 import iq.pharmacy.app.core.DemoCatalog
 import iq.pharmacy.app.core.Fmt
-import iq.pharmacy.app.core.MY_PROVIDER_ID
 import iq.pharmacy.app.core.Medicine
 import iq.pharmacy.app.core.Order
 import iq.pharmacy.app.core.OrderRules
 import iq.pharmacy.app.core.OrderStatus
 import iq.pharmacy.app.core.PrescriptionRequest
 import iq.pharmacy.app.core.ProviderAccount
+import iq.pharmacy.app.core.ScriptStatus
+import iq.pharmacy.app.core.StockItem
+import iq.pharmacy.app.core.StockRules
 import iq.pharmacy.app.core.medicine
 import iq.pharmacy.app.core.searchScore
 import iq.pharmacy.app.core.toAsciiDigits
@@ -36,8 +38,10 @@ import iq.pharmacy.app.ui.components.AppScreen
 import iq.pharmacy.app.ui.components.AppTextField
 import iq.pharmacy.app.ui.components.Avatar
 import iq.pharmacy.app.ui.components.Badge
+import iq.pharmacy.app.ui.components.ChipRow
 import iq.pharmacy.app.ui.components.DividerLine
 import iq.pharmacy.app.ui.components.EmptyState
+import iq.pharmacy.app.ui.components.ExpirySheet
 import iq.pharmacy.app.ui.components.IconTile
 import iq.pharmacy.app.ui.components.LinkButton
 import iq.pharmacy.app.ui.components.LocalMessage
@@ -45,6 +49,7 @@ import iq.pharmacy.app.ui.components.MedicineCard
 import iq.pharmacy.app.ui.components.NoteBox
 import iq.pharmacy.app.ui.components.OptionsSheet
 import iq.pharmacy.app.ui.components.OrderCard
+import iq.pharmacy.app.ui.components.PickerField
 import iq.pharmacy.app.ui.components.PrimaryButton
 import iq.pharmacy.app.ui.components.RoundIconButton
 import iq.pharmacy.app.ui.components.SecondaryButton
@@ -56,6 +61,7 @@ import iq.pharmacy.app.ui.components.TabTitle
 import iq.pharmacy.app.ui.components.Tone
 import iq.pharmacy.app.ui.components.TwoLines
 import iq.pharmacy.app.ui.components.WholePhoto
+import iq.pharmacy.app.ui.components.rememberLast
 import iq.pharmacy.app.ui.components.tone
 import iq.pharmacy.app.ui.icons.AppIcons
 import iq.pharmacy.app.ui.navigation.LocalApp
@@ -66,7 +72,7 @@ import iq.pharmacy.app.ui.patient.OrderBill
 import iq.pharmacy.app.ui.theme.AppType
 import iq.pharmacy.app.ui.theme.colors
 
-private fun AppState.pharmacyOrders(): List<Order> = orders.filter { it.pharmacyId == MY_PROVIDER_ID }
+private fun AppState.pharmacyOrders(): List<Order> = orders.filter { it.pharmacyId == providerAccount?.id }
 
 /** الوصفات التي لم يختر صاحبها صيدلية بعد. */
 private fun AppState.openPrescriptions(): List<PrescriptionRequest> = prescriptions.filter { it.orderId == null }
@@ -76,6 +82,8 @@ fun PharmacyHomeTab(state: AppState, account: ProviderAccount) {
     val open = state.pharmacyOrders().filter { it.isOpen }
     val fresh = open.count { it.status == OrderStatus.SENT }
     val prescriptions = state.openPrescriptions()
+    val scripts = state.doctorScripts(account).filter { it.status == ScriptStatus.SENT }
+    val today = LocalApp.current.store.now().day
     TabScreen {
         item { ProviderGreeting(state, account) }
         item { FreePeriodCard(account) }
@@ -83,14 +91,18 @@ fun PharmacyHomeTab(state: AppState, account: ProviderAccount) {
             StatRow(
                 listOf(
                     StatItem(fresh.toString(), "طلبات جديدة", warn = fresh > 0),
-                    StatItem((open.size - fresh).toString(), "قيد العمل"),
+                    StatItem(scripts.size.toString(), "وصفات أطباء", warn = scripts.isNotEmpty()),
                     ratingStat(state),
                 ),
             )
         }
+        if (scripts.isNotEmpty()) {
+            item { SectionTitle("وصفات أطباء تنتظر الصرف") }
+            scripts.forEach { script -> item(key = script.id) { ScriptCard(script, today) } }
+        }
         if (prescriptions.isNotEmpty()) {
             item { SectionTitle("وصفات تنتظر سعرك") }
-            prescriptions.forEach { request -> item(key = request.id) { PrescriptionQuoteCard(request) } }
+            prescriptions.forEach { request -> item(key = request.id) { PrescriptionQuoteCard(request, account) } }
         }
         item { SectionTitle("الطلبات المفتوحة") }
         if (open.isEmpty()) {
@@ -101,14 +113,28 @@ fun PharmacyHomeTab(state: AppState, account: ProviderAccount) {
 }
 
 @Composable
-fun PharmacyOrdersTab(state: AppState) {
+fun PharmacyOrdersTab(state: AppState, account: ProviderAccount) {
+    var fromDoctors by rememberSaveable { mutableStateOf(false) }
     var finished by rememberSaveable { mutableStateOf(false) }
-    val shown = state.pharmacyOrders().filter { it.isOpen != finished }
+    val today = LocalApp.current.store.now().day
     TabScreen {
         item { TabTitle("الطلبات") }
-        item { Segmented(listOf(false to "المفتوحة", true to "المنتهية"), finished, { finished = it }, Modifier.fillMaxWidth()) }
-        if (shown.isEmpty()) item { EmptyState(AppIcons.Box, "لا طلبات هنا", "تظهر طلبات الزبائن حالما تصل.") }
-        shown.forEach { order -> item(key = order.id) { IncomingOrder(order) } }
+        item {
+            Segmented(
+                listOf(false to "طلبات الزبائن", true to "وصفات الأطباء"), fromDoctors, { fromDoctors = it },
+                Modifier.fillMaxWidth(),
+            )
+        }
+        item { ChipRow(listOf(false to "المفتوحة", true to "المنتهية"), finished, { finished = it }) }
+        if (fromDoctors) {
+            val shown = state.doctorScripts(account).filter { (it.status != ScriptStatus.SENT) == finished }
+            if (shown.isEmpty()) item { EmptyState(AppIcons.Document, "لا وصفات هنا", "تظهر الوصفة حالما يختار الطبيب صيدليتك.") }
+            shown.forEach { script -> item(key = script.id) { ScriptCard(script, today) } }
+        } else {
+            val shown = state.pharmacyOrders().filter { it.isOpen != finished }
+            if (shown.isEmpty()) item { EmptyState(AppIcons.Box, "لا طلبات هنا", "تظهر طلبات الزبائن حالما تصل.") }
+            shown.forEach { order -> item(key = order.id) { IncomingOrder(order) } }
+        }
     }
 }
 
@@ -179,10 +205,10 @@ fun PharmacyOrderScreen(state: AppState, orderId: String) {
 }
 
 @Composable
-private fun PrescriptionQuoteCard(request: PrescriptionRequest) {
+private fun PrescriptionQuoteCard(request: PrescriptionRequest, account: ProviderAccount) {
     val store = LocalApp.current.store
     val message = LocalMessage.current
-    val sent = request.quotes.firstOrNull { it.pharmacyId == MY_PROVIDER_ID }
+    val sent = request.quotes.firstOrNull { it.pharmacyId == account.id }
     var price by rememberSaveable(request.id) { mutableStateOf("") }
     var note by rememberSaveable(request.id) { mutableStateOf("") }
     val amount = price.toIntOrNull() ?: 0
@@ -215,40 +241,151 @@ private fun PrescriptionQuoteCard(request: PrescriptionRequest) {
     }
 }
 
+private enum class StockFilter { ALL, LOW, EXPIRING }
+
 @Composable
 fun StockTab(state: AppState, account: ProviderAccount) {
-    val store = LocalApp.current.store
     val router = LocalRouter.current
-    var editing by remember { mutableStateOf<String?>(null) }
+    val today = LocalApp.current.store.now().day
+    var query by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable { mutableStateOf(StockFilter.ALL) }
+    val low = account.stock.count { StockRules.isLow(it) }
+    val expiring = account.stock.count { StockRules.expiresSoon(it, today) }
+    val shown = account.stock
+        .filter {
+            when (filter) {
+                StockFilter.ALL -> true
+                StockFilter.LOW -> StockRules.isLow(it)
+                StockFilter.EXPIRING -> StockRules.expiresSoon(it, today)
+            }
+        }
+        .mapNotNull { item -> state.medicine(item.medicineId)?.let { it to item } }
+        .filter { (medicine, _) -> medicine.searchScore(query) != null }
+
     TabScreen {
-        item { TabTitle("أدويتي وأسعارها", "ما توقفه لا يظهر للزبائن") }
+        item { TabTitle("أدويتي وأسعارها", "ما توقفه أو تنفد كميته لا يظهر للزبائن") }
         item { PrimaryButton("إضافة دواء", { router.go(Routes.NEW_STOCK) }, Modifier.fillMaxWidth(), icon = AppIcons.Plus, large = true) }
         if (account.stock.isEmpty()) {
             item { EmptyState(AppIcons.Pill, "لا توجد أدوية", "أضف أدويتك بأسعارها حتى يجدها الزبائن.") }
+        } else {
+            item { AppTextField(query, { query = it }, "ابحث في أدويتك", imeAction = ImeAction.Search) }
+            item {
+                ChipRow(
+                    listOf(
+                        StockFilter.ALL to "الكل",
+                        StockFilter.LOW to "قاربت على النفاد ($low)",
+                        StockFilter.EXPIRING to "قريبة الانتهاء ($expiring)",
+                    ),
+                    filter,
+                    { filter = it },
+                )
+            }
+            if (shown.isEmpty()) item { EmptyState(AppIcons.Search, "لا أدوية هنا", "جرّب اسماً آخر أو اختر «الكل».") }
         }
-        account.stock.forEach { stock ->
-            val medicine = state.medicine(stock.medicineId)
-            if (medicine != null) {
-                item(key = stock.medicineId) {
-                    AppCard(padding = 14.dp, spacing = 8.dp) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            TwoLines(medicine.nameAr, "${medicine.form} · ${Fmt.money(stock.price)}", Modifier.weight(1f))
-                            RoundIconButton(AppIcons.Edit, "تعديل سعر ${medicine.nameAr}", { editing = stock.medicineId })
-                            RoundIconButton(AppIcons.Trash, "حذف ${medicine.nameAr}", { store.removeStock(stock.medicineId) }, tint = colors.danger)
-                        }
-                        DividerLine()
-                        SwitchLine("متوفر الآن", stock.available, { store.putStock(stock.medicineId, stock.price, it) })
-                    }
+        shown.forEach { (medicine, item) -> item(key = medicine.id) { StockCard(medicine, item, today) } }
+    }
+}
+
+@Composable
+private fun StockCard(medicine: Medicine, item: StockItem, today: Long) {
+    val store = LocalApp.current.store
+    val router = LocalRouter.current
+    val edit = { router.go(Routes.stockItem(medicine.id)) }
+    AppCard(onClick = edit, padding = 14.dp, spacing = 8.dp) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            TwoLines(medicine.nameAr, "${medicine.form} · ${Fmt.money(item.price)}", Modifier.weight(1f))
+            RoundIconButton(AppIcons.Edit, "تعديل ${medicine.nameAr}", edit)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            val left = item.quantity
+            when {
+                left == null -> Hint("الكمية غير مسجّلة")
+                left == 0 -> Badge("نفدت الكمية", Tone.DANGER)
+                StockRules.isLow(item) -> Badge("بقي $left فقط", Tone.WARN)
+                else -> Badge("بقي $left", Tone.INFO)
+            }
+            item.expiresOn?.let { day ->
+                when {
+                    item.isExpired(today) -> Badge("انتهت صلاحيته", Tone.DANGER)
+                    StockRules.expiresSoon(item, today) -> Badge("ينتهي ${Fmt.expiry(day)}", Tone.WARN)
+                    else -> Hint("ينتهي ${Fmt.expiry(day)}")
                 }
             }
         }
+        DividerLine()
+        SwitchLine("متوفر الآن", item.available, { store.putStock(item.copy(available = it)) })
     }
-    val stock = account.stock.firstOrNull { it.medicineId == editing }
-    if (stock != null) {
-        PriceDialog(state.medicine(stock.medicineId)?.nameAr.orEmpty(), stock.price, { editing = null }) { price ->
-            store.putStock(stock.medicineId, price, stock.available)
+}
+
+/** سعر الدواء وكميته وتاريخ انتهائه. الصفحة نفسها للإضافة وللتعديل. */
+@Composable
+fun StockItemScreen(state: AppState, medicineId: String) {
+    val store = LocalApp.current.store
+    val router = LocalRouter.current
+    val message = LocalMessage.current
+    val today = store.now().day
+    val medicine = rememberLast(state.medicine(medicineId)) ?: return MissingScreen()
+    val old = state.providerAccount?.stock.orEmpty().firstOrNull { it.medicineId == medicineId }
+    var price by rememberSaveable { mutableStateOf((old?.price ?: DemoCatalog.suggestedPrice(medicineId)).toString()) }
+    var quantity by rememberSaveable { mutableStateOf(old?.quantity?.toString().orEmpty()) }
+    var expiresOn by rememberSaveable { mutableStateOf(old?.expiresOn) }
+    var picking by remember { mutableStateOf(false) }
+    // لا يتغير عنوان الصفحة لحظة الحفظ أو الحذف
+    val adding = rememberSaveable { old == null }
+    val amount = price.toIntOrNull() ?: 0
+
+    AppScreen(
+        title = if (adding) "إضافة إلى أدويتي" else "تعديل الدواء",
+        onBack = router::back,
+        bottom = {
+            PrimaryButton(
+                "حفظ",
+                {
+                    store.putStock(StockItem(medicineId, amount, old?.available ?: true, quantity.toIntOrNull(), expiresOn))
+                    router.back()
+                    message(if (adding) "أُضيف ${medicine.nameAr}" else "حُفظ التعديل")
+                },
+                Modifier.fillMaxWidth(),
+                enabled = amount > 0,
+                large = true,
+            )
+        },
+    ) {
+        item { AppCard(padding = 14.dp) { TwoLines(medicine.nameAr, medicine.details) } }
+        item { PriceField(price, { price = it }, "سعر العلبة") }
+        item {
+            AppTextField(
+                quantity,
+                { typed -> quantity = typed.toAsciiDigits().filter { it.isDigit() }.take(5) },
+                "عدد العلب عندك (اختياري)",
+                placeholder = "0",
+                keyboardType = KeyboardType.Number,
+                imeAction = ImeAction.Done,
+                helper = "ينقص وحده مع كل طلب تقبله ووصفة تصرفها",
+                ltr = true,
+            )
+        }
+        item {
+            PickerField(
+                "تاريخ الانتهاء (اختياري)", expiresOn?.let { Fmt.expiry(it) }.orEmpty(), { picking = true },
+                placeholder = "الشهر والسنة كما على العلبة",
+            )
+        }
+        if (!adding) {
+            item {
+                SecondaryButton(
+                    "حذف من أدويتي",
+                    {
+                        router.back()
+                        store.removeStock(medicineId)
+                        message("حُذف ${medicine.nameAr}")
+                    },
+                    Modifier.fillMaxWidth(), icon = AppIcons.Trash, danger = true,
+                )
+            }
         }
     }
+    if (picking) ExpirySheet(today, expiresOn, { picking = false }) { expiresOn = it }
 }
 
 @Composable
@@ -262,7 +399,6 @@ fun NewStockScreen(state: AppState) {
     var form by rememberSaveable { mutableStateOf("") }
     var price by rememberSaveable { mutableStateOf("") }
     var needsPrescription by rememberSaveable { mutableStateOf(false) }
-    var pricing by remember { mutableStateOf<Medicine?>(null) }
     val owned = state.providerAccount?.stock.orEmpty().map { it.medicineId }.toSet()
     val amount = price.toIntOrNull() ?: 0
     val found = DemoCatalog.medicines.filter { it.id !in owned && it.searchScore(query) != null }
@@ -301,15 +437,9 @@ fun NewStockScreen(state: AppState) {
             }
             found.forEach { medicine ->
                 item(key = medicine.id) {
-                    MedicineCard(medicine, "${medicine.category} · ${medicine.form}", "إضافة") { pricing = medicine }
+                    MedicineCard(medicine, "${medicine.category} · ${medicine.form}", "إضافة") { router.go(Routes.stockItem(medicine.id)) }
                 }
             }
-        }
-    }
-    pricing?.let { medicine ->
-        PriceDialog(medicine.nameAr, DemoCatalog.suggestedPrice(medicine.id), { pricing = null }) { value ->
-            store.putStock(medicine.id, value)
-            message("أُضيف ${medicine.nameAr}")
         }
     }
 }
@@ -326,15 +456,6 @@ fun PriceField(value: String, onValueChange: (String) -> Unit, label: String) {
         helper = value.toIntOrNull()?.takeIf { it > 0 }?.let { Fmt.money(it) },
         ltr = true,
     )
-}
-
-@Composable
-fun PriceDialog(name: String, price: Int, onDismiss: () -> Unit, onSave: (Int) -> Unit) {
-    var text by remember { mutableStateOf(price.toString()) }
-    val amount = text.toIntOrNull() ?: 0
-    FormDialog(name, amount > 0, onDismiss, { onSave(amount) }) {
-        PriceField(text, { text = it }, "السعر")
-    }
 }
 
 @Composable

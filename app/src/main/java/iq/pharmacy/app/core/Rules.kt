@@ -1,5 +1,6 @@
 package iq.pharmacy.app.core
 
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.random.Random
@@ -134,43 +135,80 @@ object BillingRules {
         (freeFromDay + FREE_DAYS - today).coerceIn(0, FREE_DAYS.toLong()).toInt()
 }
 
-/** وقت إرسال تذكير. [slot] يدل على الحجز وموعده معاً، فإذا تغيّر الموعد صار تذكيراً آخر. */
-data class Reminder(val slot: String, val atMillis: Long)
+/** وقت تذكير بموعد أو بجرعة. نصه لا يُكتب إلا عند وصوله، لأن الحجز قد يُلغى والجرعة قد تُؤخذ قبله. */
+data class Reminder(val key: String, val atMillis: Long, val dose: DoseTime? = null)
+
+data class DoseTime(val day: Long, val minute: Int)
 
 data class ReminderText(val title: String, val text: String)
 
-/** تذكير لكل موعد مؤكد: قبله بيوم، وقبله بساعتين. */
+/** تذكير لكل موعد مؤكد قبله بيوم وقبله بساعتين، وتذكير عند وقت كل جرعة. */
 object ReminderPlan {
     private const val MINUTE = 60_000L
     private const val TWO_HOURS = 120 * MINUTE
     private const val ONE_DAY = 24 * 60 * MINUTE
 
-    /** التذكيرات التي لم يحن وقتها بعد. */
-    fun of(state: AppState, now: Moment, zone: ZoneId): List<Reminder> = confirmed(state)
-        .flatMap { booking ->
-            val start = LocalDate.ofEpochDay(booking.day).atStartOfDay(zone).toInstant().toEpochMilli() +
-                booking.minute * MINUTE
-            listOf(Reminder(slotOf(booking), start - ONE_DAY), Reminder(slotOf(booking), start - TWO_HOURS))
-        }
-        .filter { it.atMillis > now.millis }
-        .sortedBy { it.atMillis }
+    /** ما حان وقته بعد [after] وحتى [until]. إذا بقي الهاتف مطفأً أياماً نكتفي بآخر يومين. */
+    fun between(state: AppState, after: Long, until: Long, zone: ZoneId): List<Reminder> {
+        val today = dayAt(until, zone)
+        return all(state, maxOf(dayAt(after, zone), today - 2)..today, zone).filter { it.atMillis in (after + 1)..until }
+    }
 
-    /**
-     * نص التذكير لحظة وصوله، أو null إذا أُلغي الحجز أو تغيّر موعده أو فات.
-     * يُكتب عند الوصول وليس عند الجدولة، لأن الهاتف قد يؤخر التذكير.
-     */
-    fun text(state: AppState, slot: String, now: Moment): ReminderText? {
-        val booking = confirmed(state).firstOrNull { slotOf(it) == slot } ?: return null
+    /** أقرب تذكير قادم، وهو الوحيد الذي نطلب له منبهاً من أندرويد. */
+    fun next(state: AppState, now: Moment, zone: ZoneId): Reminder? =
+        all(state, now.day..now.day + 2, zone).firstOrNull { it.atMillis > now.millis }
+
+    private fun dayAt(millis: Long, zone: ZoneId): Long = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate().toEpochDay()
+
+    private fun millisAt(day: Long, minute: Int, zone: ZoneId): Long =
+        LocalDate.ofEpochDay(day).atStartOfDay(zone).toInstant().toEpochMilli() + minute * MINUTE
+
+    private fun all(state: AppState, days: LongRange, zone: ZoneId): List<Reminder> {
+        if (!state.remindersOn) return emptyList()
+        val visits = state.bookings.filter { it.isExpected }.flatMap { booking ->
+            val start = millisAt(booking.day, booking.minute, zone)
+            listOf(Reminder(keyOf(booking), start - ONE_DAY), Reminder(keyOf(booking), start - TWO_HOURS))
+        }
+        val doses = days.flatMap { day ->
+            state.dosesOn(day).filterNot { it.taken }.map { it.minute }.distinct().map { minute ->
+                Reminder(doseKey(day, minute), millisAt(day, minute, zone), DoseTime(day, minute))
+            }
+        }
+        return (visits + doses).sortedBy { it.atMillis }
+    }
+
+    /** نص التذكير لحظة وصوله، أو null إذا لم يعد له معنى: أُلغي الحجز أو تغيّر أو فات، أو أُخذت الجرعة. */
+    fun text(state: AppState, reminder: Reminder, now: Moment): ReminderText? =
+        if (!state.remindersOn) null else if (reminder.dose == null) visitText(state, reminder.key, now) else doseText(state, reminder.dose, now)
+
+    private fun visitText(state: AppState, key: String, now: Moment): ReminderText? {
+        val booking = state.bookings.firstOrNull { it.isExpected && keyOf(it) == key } ?: return null
         if (booking.day < now.day || (booking.day == now.day && booking.minute <= now.minute)) return null
-        val patient = if (booking.relative.isEmpty()) "" else "${booking.relative} ${booking.patientName}"
         return ReminderText(
             title = "موعدك ${Fmt.date(booking.day, now.day)} الساعة ${Fmt.time(booking.minute)}",
-            text = listOf(booking.providerName, booking.area, patient).filter { it.isNotBlank() }.joinToString(" · "),
+            text = listOf(booking.providerName, booking.area, booking.person).filter { it.isNotBlank() }.joinToString(" · "),
         )
     }
 
-    private fun confirmed(state: AppState): List<Booking> =
-        if (state.remindersOn) state.bookings.filter { it.byMe && it.status == BookingStatus.CONFIRMED } else emptyList()
+    private fun doseText(state: AppState, dose: DoseTime, now: Moment): ReminderText? {
+        val waiting = state.dosesOn(dose.day).filter { it.minute == dose.minute && !it.taken && !it.isMissed(now) }
+        if (waiting.isEmpty()) return null
+        return ReminderText(
+            title = "موعد العلاج، ${Fmt.time(dose.minute)}",
+            text = waiting.joinToString("\n") { (treatment) ->
+                val food = if (treatment.food == Food.ANY) "" else "، ${treatment.food.label}"
+                val person = if (treatment.person.isEmpty()) "" else " (${treatment.person})"
+                "${treatment.name}$person: ${treatment.dose}$food"
+            },
+        )
+    }
 
-    private fun slotOf(booking: Booking): String = "${booking.id}@${booking.day}:${booking.minute}"
+    fun doseKey(day: Long, minute: Int): String = "dose@$day:$minute"
+
+    /** الحجز الذي يخصه هذا التذكير، ليُفتح عند الضغط عليه. */
+    fun bookingId(reminder: Reminder): String = reminder.key.substringBeforeLast("@")
+
+    private val Booking.isExpected: Boolean get() = byMe && status == BookingStatus.CONFIRMED
+
+    private fun keyOf(booking: Booking): String = "${booking.id}@${booking.day}:${booking.minute}"
 }

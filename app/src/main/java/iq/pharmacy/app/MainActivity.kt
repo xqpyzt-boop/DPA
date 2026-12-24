@@ -37,6 +37,9 @@ class MainActivity : ComponentActivity() {
         // بعض الهواتف تقلب ألوان التطبيقات تلقائياً، وللتطبيق وضعه الداكن الخاص
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.decorView.isForceDarkAllowed = false
         val container = (application as PharmacyApplication).container
+        // عند فتح التطبيق من إشعار، سواء كان مغلقاً أو يعمل في الخلفية
+        if (savedInstanceState == null) container.opened.value = intent?.getStringExtra(Notifications.OPEN).orEmpty()
+        addOnNewIntentListener { container.opened.value = it.getStringExtra(Notifications.OPEN).orEmpty() }
         setContent {
             val state by container.store.state.collectAsStateWithLifecycle()
             val dark = isDark(state.appearance)

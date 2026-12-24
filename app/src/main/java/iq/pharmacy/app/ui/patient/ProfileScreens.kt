@@ -12,6 +12,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import iq.pharmacy.app.core.AppState
 import iq.pharmacy.app.core.Passwords
@@ -49,6 +50,7 @@ fun ProfileScreen(state: AppState) {
     val message = LocalMessage.current
     val profile = state.profile ?: return MissingScreen()
     var name by rememberSaveable { mutableStateOf(profile.name) }
+    var allergies by rememberSaveable { mutableStateOf(profile.allergies) }
     val picker = rememberPhotoPicker(onFailed = { message("تعذر فتح الصورة، جرّب صورة أخرى") }, onPicked = { store.setPhoto(it) })
 
     AppScreen(
@@ -59,6 +61,7 @@ fun ProfileScreen(state: AppState) {
                 "حفظ",
                 {
                     store.renameProfile(name)
+                    store.setAllergies(allergies)
                     router.back()
                     message("حُفظت بياناتك")
                 },
@@ -83,6 +86,14 @@ fun ProfileScreen(state: AppState) {
             }
         }
         item { AppTextField(name, { name = it }, "الاسم الكامل") }
+        item {
+            AppTextField(
+                allergies, { allergies = it }, "حساسية من دواء (اختياري)",
+                placeholder = "مثال: البنسلين",
+                imeAction = ImeAction.Done,
+                helper = "يراها الطبيب عند كتابة وصفتك، في حجوزاتك القادمة لنفسك",
+            )
+        }
     }
 }
 

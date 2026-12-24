@@ -3,6 +3,7 @@
 
 يفشل الفحص إذا توقف التطبيق، أو لم يجد زراً يفترض أن يكون ظاهراً.
 """
+import datetime
 import pathlib
 import re
 import subprocess
@@ -12,6 +13,7 @@ import xml.etree.ElementTree as ET
 
 PACKAGE = "iq.pharmacy.app.trial"
 OUT = pathlib.Path("report/screens")
+EPOCH = datetime.date(1970, 1, 1).toordinal()
 
 
 def adb(*args, binary=False, check=True):
@@ -19,6 +21,37 @@ def adb(*args, binary=False, check=True):
     if check and result.returncode != 0:
         raise RuntimeError(f"adb {' '.join(args)}: {result.stderr.decode(errors='replace')}")
     return result.stdout if binary else result.stdout.decode(errors="replace")
+
+
+def clock():
+    """وقت الهاتف الآن بالثواني، وفرق منطقته الزمنية عن غرينتش."""
+    seconds, zone = adb("shell", "date '+%s %z'").split()
+    sign = -1 if zone[0] == "-" else 1
+    return int(seconds), sign * (int(zone[1:3]) * 3600 + int(zone[3:5]) * 60)
+
+
+def set_clock(days, hour, minute=0):
+    """ينقل ساعة الهاتف إلى وقت محدد بعد عدد من الأيام، لنجرّب التذكير ومواعيد الدوام بلا انتظار."""
+    now, offset = clock()
+    midnight = (now + offset) // 86400 * 86400 - offset
+    adb("shell", f"su 0 date @{midnight + days * 86400 + hour * 3600 + minute * 60}")
+    time.sleep(3)
+
+
+def weekday():
+    """رقم اليوم بترقيم ISO: الاثنين 1 والأحد 7."""
+    now, offset = clock()
+    return datetime.date.fromordinal(EPOCH + (now + offset) // 86400).isoweekday()
+
+
+def close_app():
+    """إغلاق كما يفعل أندرويد عند نقص الذاكرة، وليس إيقافاً من المستخدم."""
+    adb("shell", "input", "keyevent", "3")
+    time.sleep(1)
+    adb("shell", f"su 0 kill -9 $(pidof {PACKAGE})")
+    time.sleep(1)
+    if adb("shell", "pidof", PACKAGE, check=False).strip():
+        raise AssertionError("التطبيق ما زال يعمل")
 
 
 class Phone:
@@ -128,6 +161,15 @@ class Phone:
                 return
             self.back()
         raise AssertionError("لم نصل إلى الصفحة الرئيسية")
+
+    def code(self):
+        """رمز الحضور الظاهر في صفحة الحجز."""
+        self.wait("أظهر هذا الرمز في الاستقبال")
+        return next(t for t, _ in self.nodes() if re.fullmatch(r"\d{4}", t))
+
+    def absent(self, label, exact=True):
+        if self.find(label, exact):
+            raise AssertionError(f"يجب ألا يظهر «{label}»")
 
     def shot(self, name):
         self.count += 1
@@ -259,8 +301,18 @@ def tabs(phone):
     phone.tap("حسابي")
     phone.wait("العناوين المحفوظة")
     phone.shot("account")
-    phone.tap_below("تذكير المواعيد")
+    phone.tap("Ahmed Kareem")
+    phone.fill("حساسية من دواء (اختياري)", "penicillin")
+    phone.shot("profile")
+    phone.tap("حفظ")
+    phone.tap_below("تذكير المواعيد والعلاج")
     phone.tap("Allow")
+    phone.tap_below("السماح بالمنبهات")
+    phone.tap("Allow setting alarms and reminders")
+    phone.back()
+    phone.wait("تذكير المواعيد والعلاج")
+    phone.absent("السماح بالمنبهات")
+    phone.scroll(up=True)
     phone.tap_below("داكن")
     phone.shot("account-dark")
     phone.tap("العروض")
@@ -268,32 +320,309 @@ def tabs(phone):
     phone.wait("الأدوية المتوفرة")
     phone.shot("pharmacy-dark")
     phone.back()
+    phone.tap("علاجي")
+    phone.tap("جرعات اليوم")
+    phone.wait("علاجي الحالي")
+    phone.shot("care-dark")
     phone.tap("الرئيسية")
     phone.wait("اطلب بالوصفة")
     phone.shot("home-dark")
+    phone.tap("حسابي")
+    phone.tap_below("فاتح")
+
+
+def care(phone):
+    """العلاج المثال: تسجيل جرعة، وتغيير وقتها، ثم المراجعة التي جاء منها."""
+    phone.tap("علاجي")
+    phone.wait("فاتت")
+    phone.shot("care")
+    phone.tap("أملوديبين 5 ملغم")
+    phone.wait("أخذت كل جرعات اليوم")
+    phone.tap("أملوديبين 5 ملغم", last=True)
+    phone.wait("مواعيد الجرعات")
+    phone.shot("treatment")
+    phone.tap("8:00 ص")
+    phone.tap("9:00 ص")
+    phone.wait("9:00 ص")
+    phone.back()
+    phone.tap("مراجعاتي")
+    phone.shot("my-visits")
+    phone.tap("د. حيدر جاسم")
+    phone.wait("ملاحظات الطبيب")
+    phone.shot("visit")
+    phone.back()
+
+
+def register(phone, kind):
+    """بعد كتابة البيانات: إجازة، ثم موافقة تجريبية، ثم فتح اللوحة."""
+    phone.tap("التالي: إجازة العمل")
+    phone.tap("تخطَّ في النسخة التجريبية")
+    phone.tap("وافق على الطلب للتجربة")
+    phone.wait("تم تفعيل حسابك")
+    phone.shot(f"{kind}-ready")
+    phone.tap("ابدأ العمل")
+
+
+def doctor(phone):
+    phone.tap("حسابي")
+    phone.tap_below("سجّل عيادتك أو صيدليتك")
+    phone.wait("نوع الخدمة")
+    phone.fill("الاسم الكامل", "Samer Ali")
+    phone.tap_below("اختر")
+    phone.tap("باطنية")
+    phone.shot("provider-sign-up")
+    register(phone, "doctor")
+    phone.wait("إدخال رمز الحضور")
+    phone.shot("doctor-home")
+    phone.tap("إدخال رمز الحضور")
+    phone.wait("رموز المراجعين المثال اليوم", exact=False)
+    phone.type("3518")
+    phone.wait("تم تسجيل حضور", exact=False)
+    phone.shot("attended")
+    phone.tap("تحديد الجلسة التالية")
+    phone.tap_day()
+    phone.tap_first_time()
+    phone.shot("next-session")
+    phone.tap("أرسل الموعد إلى المراجع")
+    phone.wait("حددت الجلسة التالية لهذا المراجع.")
+    prescribe(phone)
+    phone.back()
+    phone.back()
+    phone.tap("المراجعات")
+    phone.wait("ابحث باسم المراجع أو التشخيص")
+    phone.shot("records")
+    phone.tap("حسابي")
+    phone.wait("الرصيد والباقات")
+    phone.shot("doctor-account")
+    phone.tap("الدوام والكشفية")
+    phone.wait("أيام الدوام")
+    phone.shot("clinic-settings")
+    phone.back()
+    phone.tap("الرصيد والباقات")
+    phone.wait("طرق الدفع")
+    phone.shot("billing")
+    phone.back()
+
+
+def prescribe(phone):
+    """التشخيص يرتّب الاقتراحات، والحساسية تظهر عند الدواء الذي يخصها."""
+    phone.tap("كتابة المراجعة")
+    phone.wait("حساسية مسجّلة: البنسلين")
+    phone.fill("ما التشخيص؟", "hyperten")
+    phone.tap("ارتفاع ضغط الدم")
+    phone.shot("visit-editor")
+    phone.tap_below("إضافة علاج")
+    phone.wait("إضافة علاج")
+    phone.fill("اسم العلاج", "am")
+    phone.wait("أملوديبين 5 ملغم")
+    names = [t for t, _ in phone.nodes() if "ملغم" in t]
+    if names[0] != "أملوديبين 5 ملغم":
+        raise AssertionError(f"أول اقتراح لضغط الدم: {names}")
+    phone.wait("حساسية")
+    phone.shot("suggestions")
+    phone.tap("أملوديبين 5 ملغم")
+    phone.tap("حبة واحدة")
+    phone.tap_below("مرة يومياً")
+    phone.shot("medicine-editor")
+    phone.tap_below("30 يوماً")
+    phone.tap("أضف إلى الوصفة")
+    phone.tap_below("اختر الصيدلية")
+    phone.wait("مرتبة حسب ما يتوفر عندها من الوصفة، ثم الأقرب.")
+    phone.shot("choose-pharmacy")
+    phone.tap_below("صيدلية الشفاء")
+    phone.wait("حفظ وإرسال الوصفة")
+    phone.shot("visit-editor-ready")
+    phone.tap("حفظ وإرسال الوصفة")
+    phone.wait("بانتظار الصيدلية")
+    phone.shot("record")
+    phone.tap_below("اصرفها كأن الصيدلية فعلت")
+    phone.wait("صُرف من هذه الوصفة، فلم تعد المراجعة قابلة للتعديل.")
+
+
+def pharmacy(phone):
+    """صيدلية لصاحب العيادة نفسه: وصفة طبيب مثال، ثم الطلبات والأدوية."""
+    phone.tap_below("إضافة عيادة أو صيدلية")
+    phone.wait("نوع الخدمة")
+    phone.tap("صيدلية")
+    phone.fill("اسم صاحب الإجازة", "Samer Ali")
+    phone.fill("اسم الصيدلية", "Baghdad")
+    register(phone, "pharmacy")
+    phone.wait("وصفات أطباء تنتظر الصرف")
+    phone.shot("pharmacy-home")
+    phone.tap("دقّق الوصفة")
+    phone.wait("كتبها د. أحمد عبد الله", exact=False)
+    phone.shot("dispense")
+    phone.scroll()
+    phone.shot("dispense-lower")
+    phone.back()
+    phone.tap("الطلبات")
+    phone.tap("قبول الطلب")
+    phone.wait("بدء التجهيز")
+    phone.shot("pharmacy-orders")
+    phone.tap("وصفات الأطباء")
+    phone.wait("دقّق الوصفة")
+    phone.tap("أدويتي")
+    phone.wait("أدويتي وأسعارها")
+    phone.shot("pharmacy-stock")
+    phone.tap("إضافة دواء")
+    phone.wait("ابحث في قائمة الأدوية")
+    phone.tap("أزيثرومايسين 500 ملغم")
+    phone.wait("سعر العلبة بالدينار")
+    phone.fill("عدد العلب عندك (اختياري)", "12")
+    phone.tap("الشهر والسنة كما على العلبة")
+    phone.tap("6")
+    phone.shot("stock-expiry")
+    phone.tap("حفظ التاريخ")
+    phone.shot("stock-item")
+    phone.tap("حفظ")
+    phone.wait("ابحث في قائمة الأدوية")
+    phone.back()
+    phone.tap("حسابي")
+    phone.tap_below("نظام البيع على الحاسوب")
+    phone.wait("بديل برنامج الصيدلية")
+    phone.shot("pos-page")
+    phone.back()
+
+
+def switch(phone, name):
+    phone.tap("حسابي")
+    phone.tap_below(f"الانتقال إلى {name}")
+
+
+def whole_loop(phone):
+    """مراجع يحجز، وطبيب يشخّص ويصف، وصيدلية تصرف بعض العلاج، ثم تصل المواعيد إلى المراجع. كلها على هاتف واحد."""
+    switch(phone, "حساب المراجع")
+    phone.wait("اطلب بالوصفة")
+    phone.tap("أطباء")
+    phone.tap_below("د. Samer Ali")
+    phone.tap("احجز موعداً", exact=False)
+    phone.tap_day()
+    phone.tap_first_time()
+    phone.tap("تأكيد الحجز")
+    phone.wait("العيادة لم تؤكد الموعد بعد. يصلك إشعار عند التأكيد.")
+    phone.home()
+    switch(phone, "د. Samer Ali")
+    phone.wait("إدخال رمز الحضور")
+    phone.tap("الإشعارات")
+    phone.wait("حجز جديد")
+    phone.shot("provider-notices")
+    phone.back()
+    phone.tap_below("Ahmed Kareem")
+    phone.tap("تأكيد الموعد")
+    phone.wait("إدخال رمز الحضور")
+    phone.back()
+    switch(phone, "حساب المراجع")
+    phone.tap("حجوزاتي")
+    phone.tap_below("د. Samer Ali")
+    code = phone.code()
+    phone.back()
+    switch(phone, "د. Samer Ali")
+    phone.tap("إدخال رمز الحضور")
+    phone.wait("رمز الحضور", exact=False)
+    phone.type(code)
+    phone.wait("تم تسجيل حضور Ahmed Kareem")
+    phone.tap("كتابة المراجعة")
+    phone.wait("حساسية مسجّلة: penicillin")
+    phone.fill("ما التشخيص؟", "migraine")
+    phone.tap("صداع نصفي")
+    for typed, medicine, dose, times in (
+        ("para", "باراسيتامول 500 ملغم", "حبة واحدة", "3 مرات"),
+        ("omep", "أوميبرازول 20 ملغم", "كبسولة واحدة", "مرة يومياً"),
+    ):
+        phone.tap_below("إضافة علاج", exact=False)
+        phone.fill("اسم العلاج", typed)
+        phone.tap(medicine)
+        phone.tap(dose)
+        phone.tap_below(times)
+        phone.tap_below("5 أيام")
+        phone.tap("أضف إلى الوصفة")
+        phone.wait("اختر الصيدلية التي تصرف الوصفة")
+    phone.tap_below("اختر الصيدلية")
+    phone.wait("يتوفر 1 من 2")
+    phone.shot("choose-my-pharmacy")
+    phone.tap_below("Baghdad")
+    phone.tap("حفظ وإرسال الوصفة")
+    phone.wait("بانتظار الصيدلية")
+    phone.back()
+    phone.back()
+    switch(phone, "Baghdad")
+    phone.wait("وصفات أطباء تنتظر الصرف")
+    phone.tap("Ahmed Kareem")
+    phone.wait("كتبها د. Samer Ali", exact=False)
+    # الصيدلية لا ترى التشخيص
+    phone.absent("صداع نصفي", exact=False)
+    phone.wait("ليس في قائمة أدويتك", exact=False)
+    phone.shot("dispense-loop")
+    phone.tap("تأكيد الصرف", exact=False)
+    phone.shot("dispense-confirm")
+    phone.tap("دققتها، اصرف")
+    phone.wait("صُرفت هذه الوصفة، ووصلت مواعيد العلاج إلى المراجع.")
+    phone.shot("dispensed")
+    phone.back()
+    switch(phone, "حساب المراجع")
+    phone.wait("علاجك اليوم")
+    phone.tap("علاجي")
+    phone.wait("باراسيتامول 500 ملغم")
+    phone.wait("2:00 م")
+    phone.shot("doses")
+    phone.tap("مراجعاتي")
+    phone.tap("صداع نصفي")
+    phone.wait("صُرف بعضها")
+    phone.shot("visit-partly-dispensed")
+    phone.tap_below("أرسل الباقي إلى صيدلية أخرى")
+    phone.wait("اختر صيدلية أخرى")
+    phone.shot("move-prescription")
+    phone.tap("كل الأدوية متوفرة")
+    phone.wait("مراجعتي")
+    phone.tap_below("اصرفها كأن الصيدلية فعلت")
+    phone.wait("صُرفت")
+    phone.shot("visit-dispensed")
+    phone.back()
+    phone.tap("جرعات اليوم")
+    phone.tap("الرئيسية")
+    phone.scroll()
+    phone.shot("home-with-doses")
+    phone.scroll(up=True)
 
 
 def notifications(phone):
-    """التذكير يصل والتطبيق مغلق، وموقع الطوارئ يبقى ظاهراً فوق لوحة الاتصال."""
-    adb("shell", "input", "keyevent", "3")
-    time.sleep(1)
-    # إغلاق كما يفعل أندرويد عند نقص الذاكرة. أما am kill فيعدّه WorkManager إيقافاً من المستخدم ويعيد الجدولة
-    adb("shell", f"su 0 kill -9 $(pidof {PACKAGE})")
-    time.sleep(1)
-    if adb("shell", "pidof", PACKAGE, check=False).strip():
-        raise AssertionError("التطبيق ما زال يعمل")
-    # يشغّل كل مهام WorkManager الآن بدل انتظار موعدها. أرقامها تبدأ من صفر، ولها مساحة خاصة منذ أندرويد 14
-    run = f"cmd jobscheduler run -f -n androidx.work.systemjobscheduler {PACKAGE}"
-    output = adb("shell", f"for i in $(seq 0 99); do {run} $i; done", check=False)
-    if "Running job" not in output:
-        jobs = adb("shell", "dumpsys", "jobscheduler", PACKAGE)
-        raise AssertionError(f"لا يوجد تذكير مجدول: {output[:200]}\n{jobs[:3000]}")
-    time.sleep(4)
+    """تذكير الجرعة والموعد يصلان والتطبيق مغلق، وموقع الطوارئ يبقى ظاهراً فوق لوحة الاتصال."""
+    close_app()
+    set_clock(0, 14, 1)
     adb("shell", "cmd", "statusbar", "expand-notifications")
-    phone.wait("د. أحمد عبد الله", exact=False)
-    phone.shot("reminder")
-    phone.tap("د. أحمد عبد الله", exact=False)
-    phone.wait("ابحث عن دواء، طبيب، مختبر…")
+    phone.wait("موعد العلاج، 2:00 م", seconds=30)
+    phone.shot("dose-reminder")
+    phone.tap("أخذته")
+    phone.absent("موعد العلاج، 2:00 م")
+    adb("shell", "cmd", "statusbar", "collapse")
+    close_app()
+    set_clock(0, 20, 1)
+    adb("shell", "cmd", "statusbar", "expand-notifications")
+    phone.tap("موعد العلاج، 8:00 م")
+    # الضغط على التذكير يفتح جرعات اليوم، وفيها جرعة الثانية مسجّلة من زر الإشعار
+    phone.wait("جرعات اليوم: أخذت 2 من 3")
+    phone.wait("حان وقتها")
+    phone.shot("doses-from-reminder")
+
+    phone.tap("حجوزاتي")
+    phone.wait("حجوزاتي وطلباتي")
+    phone.tap_below("د. أحمد عبد الله")
+    phone.wait("تفاصيل الحجز")
+    hour, minute = next(t for t, _ in phone.nodes() if re.fullmatch(r"\d{1,2}:\d\d م", t)).split()[0].split(":")
+    close_app()
+    for day in range(1, 23):
+        set_clock(1, int(hour) % 12 + 12, int(minute) + 1)
+        adb("shell", "cmd", "statusbar", "expand-notifications")
+        time.sleep(1)
+        if phone.find("موعدك غداً", exact=False):
+            break
+    else:
+        raise AssertionError("لم يصل تذكير الموعد قبل يوم منه")
+    phone.shot("visit-reminder")
+    phone.tap("موعدك غداً", exact=False)
+    phone.wait("تفاصيل الحجز")
+    phone.home()
+
     phone.tap("طوارئ")
     adb("emu", "geo", "fix", "44.4009", "33.2989", check=False)
     phone.wait("الدقة نحو", exact=False, seconds=40)
@@ -308,113 +637,19 @@ def notifications(phone):
     phone.back()
 
 
-def doctor(phone):
-    phone.tap("حسابي")
-    phone.tap_below("سجّل عيادتك أو صيدليتك")
-    phone.wait("نوع الخدمة")
-    phone.fill("الاسم الكامل", "Samer Ali")
-    phone.tap_below("اختر")
-    phone.tap("باطنية")
-    phone.shot("provider-sign-up")
-    phone.tap("التالي: إجازة العمل")
-    phone.tap("تخطَّ في النسخة التجريبية")
-    phone.tap("وافق على الطلب للتجربة")
-    phone.wait("تم تفعيل حسابك")
-    phone.shot("provider-ready")
-    phone.tap("ابدأ العمل")
-    phone.wait("إدخال رمز الحضور")
-    phone.shot("doctor-home")
-    phone.tap("إدخال رمز الحضور")
-    phone.wait("رموز المراجعين المثال اليوم", exact=False)
-    phone.type("3518")
-    phone.wait("تم تسجيل حضور", exact=False)
-    phone.shot("attended")
-    phone.tap("تحديد الجلسة التالية")
-    phone.tap_day()
-    phone.tap_first_time()
-    phone.shot("next-session")
-    phone.tap("أرسل الموعد إلى المراجع")
-    phone.wait("إدخال رمز الحضور")
-    phone.tap("حسابي")
-    phone.wait("الرصيد والباقات")
-    phone.shot("doctor-account")
-    phone.tap("الدوام والكشفية")
-    phone.wait("أيام الدوام")
-    phone.shot("clinic-settings")
-    phone.back()
-    phone.tap("الرصيد والباقات")
-    phone.wait("طرق الدفع")
-    phone.shot("billing")
-    phone.back()
-
-
-def both_sides(phone):
-    """يحجز المراجع عند الطبيب المسجّل على الهاتف نفسه، ثم يؤكد الطبيب الحجز."""
-    phone.tap_below("الانتقال إلى حساب المراجع")
-    phone.wait("اطلب بالوصفة")
-    phone.tap("أطباء")
-    phone.tap_below("د. Samer Ali")
-    phone.tap("احجز موعداً", exact=False)
-    phone.tap_day()
-    phone.tap_first_time()
-    phone.tap("تأكيد الحجز")
-    phone.wait("العيادة لم تؤكد الموعد بعد. يصلك إشعار عند التأكيد.")
-    phone.back()
-    phone.back()
-    phone.back()
-    phone.tap("حسابي")
-    phone.tap_below("الانتقال إلى د. Samer Ali")
-    phone.wait("إدخال رمز الحضور")
-    phone.tap("الإشعارات")
-    phone.wait("حجز جديد")
-    phone.shot("provider-notices")
-    phone.back()
-
-
-def pharmacy(phone):
-    phone.tap("حسابي")
-    phone.tap_below("تسجيل الخروج")
-    phone.wait("صحتك كلها في تطبيق واحد")
-    phone.tap_below("مقدم خدمة")
-    phone.wait("نوع الخدمة")
-    phone.tap("صيدلية")
-    phone.fill("اسم صاحب الإجازة", "Samer Ali")
-    phone.fill("اسم الصيدلية", "Baghdad")
-    phone.tap("التالي: إجازة العمل")
-    phone.tap("تخطَّ في النسخة التجريبية")
-    phone.tap("وافق على الطلب للتجربة")
-    phone.tap("ابدأ العمل")
-    phone.wait("وصفات تنتظر سعرك")
-    phone.shot("pharmacy-home")
-    phone.tap("الطلبات")
-    phone.tap("قبول الطلب")
-    phone.wait("بدء التجهيز")
-    phone.shot("pharmacy-orders")
-    phone.tap("أدويتي")
-    phone.wait("أدويتي وأسعارها")
-    phone.shot("pharmacy-stock")
-    phone.tap("إضافة دواء")
-    phone.wait("ابحث في قائمة الأدوية")
-    phone.tap("أزيثرومايسين 500 ملغم")
-    phone.wait("السعر بالدينار")
-    phone.shot("price-dialog")
-    phone.tap("حفظ")
-    phone.back()
-
-
 def large_text(phone):
     """من يكبّر خط هاتفه يجب أن يقرأ كل شيء بلا قص."""
     adb("shell", "settings", "put", "system", "font_scale", "1.3")
     try:
         time.sleep(2)
-        phone.tap("الرئيسية")
-        phone.shot("large-pharmacy-home")
-        phone.tap("الطلبات")
-        phone.shot("large-pharmacy-orders")
-        phone.tap("حسابي")
-        phone.tap_below("الانتقال إلى حساب المراجع")
-        phone.wait("اطلب بالوصفة")
+        phone.home()
         phone.shot("large-home")
+        phone.tap("علاجي")
+        phone.shot("large-care")
+        phone.tap("مراجعاتي")
+        phone.tap("صداع نصفي")
+        phone.shot("large-visit")
+        phone.back()
         phone.tap("حجوزاتي")
         phone.shot("large-bookings")
         phone.tap("الطلبات")
@@ -428,6 +663,16 @@ def large_text(phone):
         phone.tap_day()
         phone.shot("large-book")
         phone.home()
+        switch(phone, "Baghdad")
+        phone.wait("أهلاً بك")
+        phone.shot("large-pharmacy-home")
+        phone.tap("دقّق الوصفة")
+        phone.shot("large-dispense")
+        phone.back()
+        phone.tap("أدويتي")
+        phone.shot("large-stock")
+        switch(phone, "حساب المراجع")
+        phone.wait("اطلب بالوصفة")
     finally:
         adb("shell", "settings", "put", "system", "font_scale", "1.0")
         time.sleep(2)
@@ -443,6 +688,8 @@ def sign_in_and_delete(phone):
     phone.wait("اكتب الرمز المرسل إلى الرقم")
     phone.type("1234")
     phone.wait("بأي حساب تدخل؟")
+    phone.wait("Baghdad")
+    phone.wait("د. Samer Ali")
     phone.shot("choose-account")
     phone.tap("Ahmed Kareem")
     phone.wait("اطلب بالوصفة")
@@ -471,13 +718,16 @@ def restart():
 def reopen(phone):
     """ما حفظه المستخدم يبقى بعد إغلاق التطبيق."""
     restart()
-    phone.wait("الطلبات المفتوحة")
-    phone.tap("أدويتي")
-    phone.wait("أزيثرومايسين 500 ملغم")
+    phone.wait("اطلب بالوصفة")
+    phone.tap("علاجي")
+    phone.wait("باراسيتامول 500 ملغم")
+    phone.tap("مراجعاتي")
+    phone.wait("صداع نصفي")
+    phone.tap("الرئيسية")
 
 
 SCENARIOS = [
-    sign_up, emergency, order, prescription, book, tabs, notifications, doctor, both_sides, pharmacy, reopen, large_text,
+    sign_up, emergency, order, prescription, book, care, tabs, doctor, pharmacy, whole_loop, notifications, reopen, large_text,
     sign_in_and_delete,
 ]
 
@@ -487,6 +737,9 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     adb("install", "-r", apk)
     adb("logcat", "-c", check=False)
+    # يوم أحد في العاشرة صباحاً: العيادات تعمل مساءه، وجرعة الثامنة فات وقتها
+    adb("shell", "settings", "put", "global", "auto_time", "0")
+    set_clock((7 - weekday()) % 7 or 7, 10)
     open_app()
     phone = Phone()
     problems = []
@@ -494,9 +747,8 @@ def main():
         try:
             scenario(phone)
         except Exception as error:  # noqa: BLE001 - أي خطأ يعني فشل التجربة
-            wanted = ["WM-WorkerWrapper:I", "WM-ForceStopRunnable:D", "WM-SystemJobService:D", "*:W"]
-            log = adb("logcat", "-d", "-v", "brief", *wanted, check=False).splitlines()
-            related = [line for line in log if "WM-" in line or PACKAGE in line or "AndroidRuntime" in line]
+            log = adb("logcat", "-d", "-v", "brief", "*:W", check=False).splitlines()
+            related = [line for line in log if PACKAGE in line or "AndroidRuntime" in line]
             problems.append(f"{scenario.__name__}: {error}\n" + "\n".join(related[-25:]))
             phone.shot(f"failed-{scenario.__name__}")
             restart()

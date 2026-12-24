@@ -38,10 +38,27 @@ data class Medicine(
     val needsPrescription: Boolean = false,
     /** الأسماء التجارية المعروفة، بالعربية والإنجليزية. */
     val brands: String = "",
-)
+) {
+    /** الاسم العلمي والعبوة. الدواء الذي أضافه الصيدلي بيده لا اسم علمياً له. */
+    val details: String get() = if (nameEn.isBlank()) form else "${Fmt.latin(nameEn)} · $form"
+}
 
 @Serializable
-data class StockItem(val medicineId: String, val price: Int, val available: Boolean = true)
+data class StockItem(
+    val medicineId: String,
+    val price: Int,
+    /** يوقفه الصيدلي بيده، حتى لو بقيت منه كمية. */
+    val available: Boolean = true,
+    /** عدد العلب المتبقية، أو null إذا لم يسجّلها الصيدلي. */
+    val quantity: Int? = null,
+    /** آخر يوم في صلاحية العلب الموجودة. */
+    val expiresOn: Long? = null,
+) {
+    /** لا يُباع دواء انتهت صلاحيته، حتى لو بقيت منه كمية. */
+    fun canSell(today: Long): Boolean = available && quantity != 0 && !isExpired(today)
+
+    fun isExpired(today: Long): Boolean = expiresOn != null && expiresOn < today
+}
 
 @Serializable
 data class Service(val id: String, val name: String, val price: Int)
@@ -54,6 +71,10 @@ data class Schedule(
     val endMinute: Int = 21 * 60,
     val slotMinutes: Int = 30,
 )
+
+/** الدوام الذي يبدأ به الحساب الجديد، ثم يعدّله صاحبه: الصيدلية تفتح كل يوم، والعيادة مساءً. */
+fun firstSchedule(type: ProviderType): Schedule =
+    if (type == ProviderType.PHARMACY) Schedule((1..7).toSet(), startMinute = 9 * 60, endMinute = 23 * 60) else Schedule()
 
 @Serializable
 data class Provider(
@@ -116,6 +137,8 @@ data class Profile(
     val email: String = "",
     val passwordHash: String = "",
     val photo: String? = null,
+    /** أدوية تسبب له حساسية. يراها الطبيب عند كتابة الوصفة. */
+    val allergies: String = "",
     val addresses: List<Address> = emptyList(),
     val family: List<FamilyMember> = emptyList(),
 )
@@ -158,8 +181,11 @@ data class Booking(
     val stars: Int = 0,
     /** أجاب المراجع عن سؤال «هل حضرت؟»، فلا يتكرر السؤال. */
     val answered: Boolean = false,
+    val allergies: String = "",
     val sample: Boolean = false,
 ) {
+    /** «ابني يوسف»، أو فارغ إذا كان الحجز لصاحب الهاتف نفسه. */
+    val person: String get() = if (relative.isEmpty()) "" else "$relative $patientName"
     val isOpen: Boolean
         get() = status == BookingStatus.NEEDS_PATIENT ||
             status == BookingStatus.NEEDS_PROVIDER ||
@@ -238,10 +264,13 @@ data class Notice(
     val millis: Long,
     val forProvider: Boolean,
     val read: Boolean = false,
+    /** الحساب الذي يخصه الإشعار، لأن الهاتف قد يحمل حساب عيادة وحساب صيدلية. */
+    val accountId: String = MY_PROVIDER_ID,
 )
 
 @Serializable
 data class ProviderAccount(
+    val id: String = MY_PROVIDER_ID,
     val type: ProviderType,
     val ownerName: String,
     val facilityName: String = "",
@@ -274,7 +303,9 @@ data class ProviderAccount(
 data class AppState(
     val mode: Mode = Mode.WELCOME,
     val profile: Profile? = null,
+    /** حساب مقدم الخدمة المفتوح الآن. */
     val providerAccount: ProviderAccount? = null,
+    val otherAccounts: List<ProviderAccount> = emptyList(),
     val governorate: String = "بغداد",
     val area: String = "الكرادة",
     val appearance: Appearance = Appearance.SYSTEM,
@@ -283,14 +314,28 @@ data class AppState(
     val orders: List<Order> = emptyList(),
     val prescriptions: List<PrescriptionRequest> = emptyList(),
     val bookings: List<Booking> = emptyList(),
+    val visits: List<Visit> = emptyList(),
+    val scripts: List<DoctorScript> = emptyList(),
+    val drafts: List<VisitDraft> = emptyList(),
+    val treatments: List<Treatment> = emptyList(),
     val notices: List<Notice> = emptyList(),
     val nextOrderNumber: Int = 10_483,
 ) {
     /** المراجع المسجّل. الزائر يتصفح فقط ولا يحجز ولا يطلب. */
     val isRegistered: Boolean get() = profile != null && mode != Mode.GUEST
     val hasSamples: Boolean
-        get() = orders.any { it.sample && it.byMe } || bookings.any { it.sample && it.byMe }
+        get() = orders.any { it.sample && it.byMe } || bookings.any { it.sample && it.byMe } || visits.any { it.sample && it.byMe }
+
+    /** كل حسابات مقدم الخدمة على هذا الهاتف: قد يكون لصاحبه عيادة وصيدلية معاً. */
+    val accounts: List<ProviderAccount> get() = listOfNotNull(providerAccount) + otherAccounts
+
+    fun account(id: String): ProviderAccount? = accounts.firstOrNull { it.id == id }
+
+    fun isMine(providerId: String): Boolean = account(providerId) != null
 }
 
-/** معرّف حساب مقدم الخدمة المسجّل على هذا الهاتف داخل دليل البحث. */
+/** معرّف الحساب في أول نسخة تجريبية، حين كان الهاتف يحمل حساباً واحداً. */
 const val MY_PROVIDER_ID = "me"
+
+/** معرّف حساب من هذا النوع على هذا الهاتف. حساب واحد لكل نوع يكفي للتجربة. */
+fun accountIdFor(type: ProviderType): String = "$MY_PROVIDER_ID-${type.name.lowercase()}"

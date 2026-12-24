@@ -37,11 +37,13 @@ import iq.pharmacy.app.core.DemoCatalog
 import iq.pharmacy.app.core.Fmt
 import iq.pharmacy.app.core.Moment
 import iq.pharmacy.app.core.Schedule
+import iq.pharmacy.app.core.StockRules
 import iq.pharmacy.app.ui.icons.AppIcons
 import iq.pharmacy.app.ui.navigation.LocalRouter
 import iq.pharmacy.app.ui.navigation.Routes
 import iq.pharmacy.app.ui.theme.AppType
 import iq.pharmacy.app.ui.theme.colors
+import java.time.LocalDate
 
 @Composable
 fun ConfirmDialog(
@@ -137,6 +139,50 @@ fun ChipFlow(options: List<String>, selected: String, onPick: (String) -> Unit) 
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         options.forEach { option -> ChoiceChip(option, option == selected, { onPick(option) }) }
+    }
+}
+
+/** كل نصف ساعة من اليوم، من منتصف الليل إلى منتصف الليل. */
+val halfHours: List<Int> = (0..24 * 60 step 30).toList()
+
+@Composable
+fun TimeSheet(title: String, minute: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
+    val times = halfHours.dropLast(1)
+    OptionsSheet(title, times.map(Fmt::time), Fmt.time(minute), onDismiss) { label -> onPick(times.first { Fmt.time(it) == label }) }
+}
+
+/** شهر انتهاء الصلاحية وسنته، كما يُطبعان على العلبة. */
+@Composable
+fun ExpirySheet(today: Long, expiresOn: Long?, onDismiss: () -> Unit, onPick: (Long?) -> Unit) {
+    val now = LocalDate.ofEpochDay(today)
+    val old = expiresOn?.let(LocalDate::ofEpochDay)
+    var year by remember { mutableStateOf((old?.year ?: (now.year + 1)).toString()) }
+    var month by remember { mutableStateOf(old?.monthValue?.toString().orEmpty()) }
+    SheetFrame(onDismiss) {
+        Text("سنة الانتهاء", style = AppType.screen)
+        ChipFlow((now.year..now.year + 6).map { it.toString() }, year) { year = it }
+        Text("الشهر", style = AppType.screen)
+        ChipFlow((1..12).map { it.toString() }, month) { month = it }
+        PrimaryButton(
+            "حفظ التاريخ",
+            {
+                onDismiss()
+                onPick(StockRules.lastDayOf(year.toInt(), month.toInt()))
+            },
+            Modifier.fillMaxWidth(),
+            enabled = month.isNotEmpty(),
+            large = true,
+        )
+        if (expiresOn != null) {
+            LinkButton(
+                "احذف التاريخ",
+                {
+                    onDismiss()
+                    onPick(null)
+                },
+                color = colors.danger,
+            )
+        }
     }
 }
 

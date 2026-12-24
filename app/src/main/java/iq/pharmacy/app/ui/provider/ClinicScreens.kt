@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,12 +31,13 @@ import iq.pharmacy.app.core.Booking
 import iq.pharmacy.app.core.BookingRules
 import iq.pharmacy.app.core.BookingStatus
 import iq.pharmacy.app.core.Fmt
-import iq.pharmacy.app.core.MY_PROVIDER_ID
 import iq.pharmacy.app.core.ProviderAccount
 import iq.pharmacy.app.core.ProviderType
 import iq.pharmacy.app.core.Service
 import iq.pharmacy.app.core.Standing
+import iq.pharmacy.app.core.scriptsOf
 import iq.pharmacy.app.core.takenSlots
+import iq.pharmacy.app.core.visitOf
 import iq.pharmacy.app.ui.components.AppCard
 import iq.pharmacy.app.ui.components.AppScreen
 import iq.pharmacy.app.ui.components.Avatar
@@ -45,6 +47,7 @@ import iq.pharmacy.app.ui.components.CODE_LENGTH
 import iq.pharmacy.app.ui.components.CodeInput
 import iq.pharmacy.app.ui.components.ConfirmDialog
 import iq.pharmacy.app.ui.components.EmptyState
+import iq.pharmacy.app.ui.components.IconLabel
 import iq.pharmacy.app.ui.components.KeyValue
 import iq.pharmacy.app.ui.components.LocalMessage
 import iq.pharmacy.app.ui.components.NoteBox
@@ -60,6 +63,7 @@ import iq.pharmacy.app.ui.components.TabScreen
 import iq.pharmacy.app.ui.components.TabTitle
 import iq.pharmacy.app.ui.components.Tone
 import iq.pharmacy.app.ui.components.TwoLines
+import iq.pharmacy.app.ui.components.VisitCard
 import iq.pharmacy.app.ui.components.tone
 import iq.pharmacy.app.ui.icons.AppIcons
 import iq.pharmacy.app.ui.navigation.LocalApp
@@ -70,7 +74,7 @@ import iq.pharmacy.app.ui.theme.AppType
 import iq.pharmacy.app.ui.theme.colors
 
 private fun AppState.clinicBookings(): List<Booking> =
-    bookings.filter { it.providerId == MY_PROVIDER_ID }.sortedWith(compareBy({ it.day }, { it.minute }))
+    bookings.filter { it.providerId == providerAccount?.id }.sortedWith(compareBy({ it.day }, { it.minute }))
 
 private fun Booking.kind(): String = if (sessionsTotal > 1) "الجلسة $session من $sessionsTotal" else detail
 
@@ -106,13 +110,13 @@ fun ClinicHomeTab(state: AppState, account: ProviderAccount) {
         }
         if (later.isNotEmpty()) {
             item { SectionTitle("حجوزات جديدة تنتظر تأكيدك") }
-            later.forEach { booking -> item(key = booking.id) { AppointmentCard(booking, today, showDate = true) } }
+            later.forEach { booking -> item(key = booking.id) { AppointmentCard(state, booking, today, showDate = true) } }
         }
         item { SectionTitle("مواعيد اليوم") }
         if (todays.isEmpty()) {
             item { AppCard { EmptyState(AppIcons.Calendar, "لا مواعيد اليوم", "تظهر هنا حجوزات المراجعين حالما تصل.") } }
         }
-        todays.forEach { booking -> item(key = booking.id) { AppointmentCard(booking, today, showDate = false) } }
+        todays.forEach { booking -> item(key = booking.id) { AppointmentCard(state, booking, today, showDate = false) } }
     }
 }
 
@@ -135,13 +139,13 @@ fun ClinicBookingsTab(state: AppState) {
             item { EmptyState(AppIcons.Calendar, "لا مواعيد هنا", "تظهر حجوزات المراجعين حالما تصل.") }
         }
         shown.forEach { booking ->
-            item(key = booking.id) { AppointmentCard(booking, today, showDate = period != Period.TODAY) }
+            item(key = booking.id) { AppointmentCard(state, booking, today, showDate = period != Period.TODAY) }
         }
     }
 }
 
 @Composable
-private fun AppointmentCard(booking: Booking, today: Long, showDate: Boolean) {
+private fun AppointmentCard(state: AppState, booking: Booking, today: Long, showDate: Boolean) {
     val store = LocalApp.current.store
     val router = LocalRouter.current
     val message = LocalMessage.current
@@ -176,6 +180,10 @@ private fun AppointmentCard(booking: Booking, today: Long, showDate: Boolean) {
                 SecondaryButton("اعتذار", { router.go(Routes.clinicBooking(booking.id)) }, Modifier.weight(1f))
             }
         }
+        if (booking.status == BookingStatus.ATTENDED && booking.providerType == ProviderType.DOCTOR) {
+            val visit = state.visitOf(booking.id)
+            if (visit == null) WriteVisitButton(state, booking, Modifier.fillMaxWidth()) else IconLabel(AppIcons.Document, visit.diagnosis)
+        }
     }
 }
 
@@ -187,10 +195,6 @@ fun ClinicBookingScreen(state: AppState, bookingId: String) {
     val today = store.now().day
     val booking = state.bookings.firstOrNull { it.id == bookingId } ?: return MissingScreen()
     var declining by remember { mutableStateOf(false) }
-    val hasNext = state.bookings.any {
-        it.providerId == MY_PROVIDER_ID && it.patientName == booking.patientName && it.session > booking.session &&
-            it.sessionsTotal > 1 && it.status != BookingStatus.CANCELLED
-    }
 
     AppScreen(title = "تفاصيل الموعد", onBack = router::back) {
         item {
@@ -240,18 +244,7 @@ fun ClinicBookingScreen(state: AppState, bookingId: String) {
                     }
                 }
             }
-            BookingStatus.ATTENDED -> if (state.providerAccount?.type == ProviderType.DOCTOR) {
-                item {
-                    if (hasNext) {
-                        NoteBox("حددت الجلسة التالية لهذا المراجع.", icon = AppIcons.CalendarCheck, tone = Tone.OK)
-                    } else {
-                        PrimaryButton(
-                            "تحديد الجلسة التالية", { router.go(Routes.nextSession(booking.id)) },
-                            Modifier.fillMaxWidth(), icon = AppIcons.CalendarCheck, large = true,
-                        )
-                    }
-                }
-            }
+            BookingStatus.ATTENDED -> afterAttendance(state, booking, today)
             BookingStatus.NO_SHOW -> item { NoteBox("لا يُخصم من رصيدك حجز لم يحضره المراجع.") }
             BookingStatus.DISPUTED -> item {
                 NoteBox("قال المراجع إنه حضر هذا الموعد. سُجّل خلاف على حسابك.", icon = AppIcons.Alert, tone = Tone.DANGER)
@@ -277,6 +270,35 @@ fun ClinicBookingScreen(state: AppState, bookingId: String) {
     }
 }
 
+/** بعد حضور المراجع: كتابة مراجعته، ثم موعد جلسته التالية. للطبيب فقط. */
+private fun LazyListScope.afterAttendance(state: AppState, booking: Booking, today: Long) {
+    if (booking.providerType != ProviderType.DOCTOR) return
+    item {
+        val router = LocalRouter.current
+        val visit = state.visitOf(booking.id)
+        if (visit == null) {
+            WriteVisitButton(state, booking, Modifier.fillMaxWidth(), large = true)
+        } else {
+            VisitCard(visit, state.scriptsOf(visit.id), today, forDoctor = true) { router.go(Routes.record(visit.id)) }
+        }
+    }
+    item {
+        val router = LocalRouter.current
+        val hasNext = state.bookings.any {
+            it.providerId == booking.providerId && it.patientName == booking.patientName && it.session > booking.session &&
+                it.sessionsTotal > 1 && it.status != BookingStatus.CANCELLED
+        }
+        if (hasNext) {
+            NoteBox("حددت الجلسة التالية لهذا المراجع.", icon = AppIcons.CalendarCheck, tone = Tone.OK)
+        } else {
+            SecondaryButton(
+                "تحديد الجلسة التالية", { router.go(Routes.nextSession(booking.id)) },
+                Modifier.fillMaxWidth(), icon = AppIcons.CalendarCheck,
+            )
+        }
+    }
+}
+
 @Composable
 fun AttendanceCodeScreen(state: AppState) {
     val store = LocalApp.current.store
@@ -284,7 +306,9 @@ fun AttendanceCodeScreen(state: AppState) {
     val today = store.now().day
     var code by rememberSaveable { mutableStateOf("") }
     var result by remember { mutableStateOf<AttendanceCheck?>(null) }
-    val accepted = (result as? AttendanceCheck.Accepted)?.booking
+    // يبقى بعد الرجوع من كتابة المراجعة
+    var acceptedId by rememberSaveable { mutableStateOf("") }
+    val accepted = state.bookings.firstOrNull { it.id == acceptedId }
     val samples = state.clinicBookings().filter { it.sample && it.day == today && it.status == BookingStatus.CONFIRMED }
 
     AppScreen(title = "إدخال رمز الحضور", onBack = router::back) {
@@ -294,20 +318,14 @@ fun AttendanceCodeScreen(state: AppState) {
                     EmptyState(AppIcons.Check, "تم تسجيل حضور ${accepted.patientName}", "${accepted.kind()} · ${Fmt.time(accepted.minute)}")
                 }
             }
-            if (state.providerAccount?.type == ProviderType.DOCTOR) {
-                item {
-                    PrimaryButton(
-                        "تحديد الجلسة التالية", { router.replace(Routes.nextSession(accepted.id)) },
-                        Modifier.fillMaxWidth(), icon = AppIcons.CalendarCheck, large = true,
-                    )
-                }
-            }
+            afterAttendance(state, accepted, today)
             item {
                 SecondaryButton(
                     "إدخال رمز آخر",
                     {
                         code = ""
                         result = null
+                        acceptedId = ""
                     },
                     Modifier.fillMaxWidth(),
                 )
@@ -328,6 +346,7 @@ fun AttendanceCodeScreen(state: AppState) {
                     { typed ->
                         code = typed
                         result = if (typed.length == CODE_LENGTH) store.enterAttendanceCode(typed) else null
+                        acceptedId = (result as? AttendanceCheck.Accepted)?.booking?.id.orEmpty()
                     },
                     "رمز الحضور",
                     Modifier.fillMaxWidth(),
@@ -398,7 +417,7 @@ fun NextSessionScreen(state: AppState, bookingId: String) {
             SlotPicker(
                 schedule = account.schedule,
                 now = store.now(),
-                taken = { state.takenSlots(MY_PROVIDER_ID, it) },
+                taken = { state.takenSlots(booking.providerId, it) },
                 day = day.takeIf { it >= 0 },
                 minute = minute.takeIf { it >= 0 },
                 firstDay = maxOf(store.now().day, booking.day) + 1,

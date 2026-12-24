@@ -18,7 +18,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -39,6 +38,7 @@ import iq.pharmacy.app.core.Order
 import iq.pharmacy.app.core.OrderRules
 import iq.pharmacy.app.core.OrderStatus
 import iq.pharmacy.app.core.ProviderType
+import iq.pharmacy.app.core.dosesOn
 import iq.pharmacy.app.core.nextBooking
 import iq.pharmacy.app.core.sessionsToConfirm
 import iq.pharmacy.app.core.unreadNotices
@@ -66,40 +66,46 @@ import iq.pharmacy.app.ui.navigation.accountGate
 import iq.pharmacy.app.ui.theme.AppType
 import iq.pharmacy.app.ui.theme.colors
 
-private val tabs = listOf(
-    TabItem("الرئيسية", AppIcons.Home),
-    TabItem("العروض", AppIcons.Tag),
-    TabItem("حجوزاتي", AppIcons.Calendar),
-    TabItem("حسابي", AppIcons.User),
-)
+enum class PatientTab(val item: TabItem) {
+    HOME(TabItem("الرئيسية", AppIcons.Home)),
+    CARE(TabItem("علاجي", AppIcons.Pill)),
+    BOOKINGS(TabItem("حجوزاتي", AppIcons.Calendar)),
+    OFFERS(TabItem("العروض", AppIcons.Tag)),
+    ACCOUNT(TabItem("حسابي", AppIcons.User)),
+}
 
 @Composable
-fun PatientMain(state: AppState) {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+fun PatientMain(state: AppState, first: PatientTab = PatientTab.HOME) {
+    var tab by rememberSaveable { mutableStateOf(first) }
     var showOrders by rememberSaveable { mutableStateOf(false) }
     val holder = rememberSaveableStateHolder()
-    BackHandler(enabled = tab != 0) { tab = 0 }
+    BackHandler(enabled = tab != PatientTab.HOME) { tab = PatientTab.HOME }
 
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
-            holder.SaveableStateProvider(tab) {
+            holder.SaveableStateProvider(tab.name) {
                 when (tab) {
-                    0 -> HomeTab(state) {
-                        showOrders = false
-                        tab = 2
-                    }
-                    1 -> OffersTab(state)
-                    2 -> BookingsTab(state, showOrders) { showOrders = it }
-                    else -> AccountTab(state)
+                    PatientTab.HOME -> HomeTab(
+                        state,
+                        openBookings = {
+                            showOrders = false
+                            tab = PatientTab.BOOKINGS
+                        },
+                        openCare = { tab = PatientTab.CARE },
+                    )
+                    PatientTab.CARE -> CareTab(state)
+                    PatientTab.BOOKINGS -> BookingsTab(state, showOrders) { showOrders = it }
+                    PatientTab.OFFERS -> OffersTab(state)
+                    PatientTab.ACCOUNT -> AccountTab(state)
                 }
             }
         }
-        BottomBar(tabs, tab) { tab = it }
+        BottomBar(PatientTab.entries.map { it.item }, tab.ordinal) { tab = PatientTab.entries[it] }
     }
 }
 
 @Composable
-fun HomeTab(state: AppState, openBookings: () -> Unit) {
+fun HomeTab(state: AppState, openBookings: () -> Unit, openCare: () -> Unit) {
     val store = LocalApp.current.store
     val router = LocalRouter.current
     val gate = accountGate(state)
@@ -107,6 +113,7 @@ fun HomeTab(state: AppState, openBookings: () -> Unit) {
     val next = state.nextBooking(today)
     val sessions = state.sessionsToConfirm(today)
     val order = state.orders.firstOrNull { it.byMe && it.isOpen }
+    val doses = state.dosesOn(today)
 
     TabScreen {
         item { HomeHeader(state) }
@@ -120,6 +127,7 @@ fun HomeTab(state: AppState, openBookings: () -> Unit) {
                 }
             }
         }
+        if (doses.isNotEmpty()) item { TodayDoses(doses, openCare) }
         item { SectionTitle("موعدك القادم", action = "كل الحجوزات", onAction = openBookings) }
         item {
             when {
@@ -148,7 +156,7 @@ fun HomeTab(state: AppState, openBookings: () -> Unit) {
         if (state.hasSamples) {
             item {
                 NoteBox(
-                    "المواعيد والطلبات الظاهرة الآن أمثلة لتجربة التطبيق.",
+                    "المواعيد والطلبات والعلاج الظاهر الآن أمثلة لتجربة التطبيق.",
                     action = "امسح الأمثلة",
                     onAction = store::clearSamples,
                 )

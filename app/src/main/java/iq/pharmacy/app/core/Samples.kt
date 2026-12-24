@@ -40,6 +40,71 @@ internal object Samples {
         ),
     )
 
+    /** مراجعة كاملة: التشخيص، والوصفة، وما صُرف منها، والعلاج الذي بدأ بعدها. */
+    class Care(val visit: Visit, val script: DoctorScript, val treatment: Treatment)
+
+    private const val HYPERTENSION = "ارتفاع ضغط الدم"
+
+    private fun amlodipine(id: String, given: Boolean) = PrescribedMedicine(
+        id = id, medicineId = "amlodipine", name = "أملوديبين 5 ملغم", dose = "حبة واحدة", times = listOf(8 * 60), days = 30,
+        given = if (given) Given.YES else Given.WAITING, quantity = if (given) 1 else 0, price = if (given) 4_000 else 0,
+    )
+
+    /** مراجعة سابقة عند د. حيدر، حتى يرى المراجع سجله ومواعيد علاجه من أول يوم. */
+    fun patientCare(now: Moment, patientName: String): Care {
+        val haider = DemoCatalog.providers.first { it.id == "dr-haider" }
+        val medicine = amlodipine("s-treatment", given = true)
+        val visit = Visit(
+            id = "s-visit", bookingId = "s-done", doctorId = haider.id, doctorName = haider.name, specialty = haider.specialty,
+            patientName = patientName, byMe = true, day = now.day - 12, minute = 18 * 60, diagnosis = HYPERTENSION,
+            advice = "قلّل الملح، وقِس الضغط صباحاً ومساءً، وسجّل القراءات للموعد القادم.", sample = true,
+        )
+        val script = script("s-script", visit, "ph-shifa", "صيدلية الشفاء", listOf(medicine)).copy(status = ScriptStatus.DISPENSED)
+        val start = now.day - 12
+        val treatment = Treatments.start(medicine, visit.id, "", Moment(start, 0, 0), sample = true)
+            .copy(taken = (start until now.day).map { "$it:0" }.toSet())
+        return Care(visit, script, treatment)
+    }
+
+    /** مراجعة مكتوبة لأول مراجع حضر اليوم في عيادة الطبيب. */
+    fun clinicCare(account: ProviderAccount, now: Moment): Care {
+        val medicine = amlodipine("${account.id}-medicine", given = true)
+        val visit = Visit(
+            id = "${account.id}-visit", bookingId = "${account.id}-0", doctorId = account.id, doctorName = account.displayName,
+            specialty = account.specialty, patientName = "مصطفى علي", byMe = false, day = now.day, minute = account.schedule.startMinute,
+            diagnosis = HYPERTENSION, advice = "مراجعة بعد شهر مع قراءات الضغط.", sample = true,
+        )
+        val script = script("${account.id}-script", visit, "ph-shifa", "صيدلية الشفاء", listOf(medicine)).copy(status = ScriptStatus.DISPENSED)
+        return Care(visit, script, Treatments.start(medicine, visit.id, "", now, sample = true))
+    }
+
+    /** وصفة طبيب تنتظر الصرف في الصيدلية الجديدة. */
+    fun pharmacyScript(account: ProviderAccount, now: Moment): DoctorScript {
+        val ahmed = DemoCatalog.providers.first { it.id == "dr-ahmed" }
+        val visit = Visit(
+            id = "${account.id}-visit", bookingId = "", doctorId = ahmed.id, doctorName = ahmed.name, specialty = ahmed.specialty,
+            patientName = "زهراء محمد", byMe = false, day = now.day, minute = now.minute, diagnosis = "",
+        )
+        val medicines = listOf(
+            amlodipine("${account.id}-m1", given = false),
+            PrescribedMedicine(
+                id = "${account.id}-m2", medicineId = "atorvastatin", name = "أتورفاستاتين 20 ملغم", dose = "حبة واحدة",
+                times = listOf(22 * 60), days = 30,
+            ),
+            PrescribedMedicine(
+                id = "${account.id}-m3", medicineId = "paracetamol", name = "باراسيتامول 500 ملغم", dose = "حبة واحدة",
+                times = listOf(8 * 60, 14 * 60, 20 * 60), days = 3, food = Food.AFTER, note = "عند الصداع فقط",
+            ),
+        )
+        return script("${account.id}-script", visit, account.id, account.displayName, medicines)
+    }
+
+    private fun script(id: String, visit: Visit, pharmacyId: String, pharmacyName: String, medicines: List<PrescribedMedicine>) = DoctorScript(
+        id = id, visitId = visit.id, doctorId = visit.doctorId, doctorName = visit.doctorName, specialty = visit.specialty,
+        patientName = visit.patientName, byMe = visit.byMe, pharmacyId = pharmacyId, pharmacyName = pharmacyName, medicines = medicines,
+        day = visit.day, minute = visit.minute, sample = true,
+    )
+
     fun clinicBookings(account: ProviderAccount, now: Moment): List<Booking> {
         val start = account.schedule.startMinute
         val service = account.services.firstOrNull()?.name ?: "كشف أولي"
@@ -52,7 +117,7 @@ internal object Samples {
             session: Int = 1,
             total: Int = 1,
         ) = Booking(
-            id = "s-clinic-$index", providerId = MY_PROVIDER_ID, providerName = account.displayName,
+            id = "${account.id}-$index", providerId = account.id, providerName = account.displayName,
             providerType = account.type, detail = service, area = account.area, price = price,
             patientName = name, byMe = false, day = now.day, minute = start + index * account.schedule.slotMinutes,
             code = code, status = status, session = session, sessionsTotal = total, sample = true,
@@ -60,7 +125,8 @@ internal object Samples {
         val sessions = account.type == ProviderType.DOCTOR
         return listOf(
             one(0, "مصطفى علي", "2946", BookingStatus.ATTENDED),
-            one(1, "نور حسين", "3518", BookingStatus.CONFIRMED, if (sessions) 3 else 1, if (sessions) 8 else 1),
+            one(1, "نور حسين", "3518", BookingStatus.CONFIRMED, if (sessions) 3 else 1, if (sessions) 8 else 1)
+                .copy(allergies = "البنسلين"),
             one(2, "كرار عباس", "5630", BookingStatus.NEEDS_PROVIDER),
             one(3, "زهراء محمد", "7264", BookingStatus.CONFIRMED, if (sessions) 5 else 1, if (sessions) 6 else 1),
             one(4, "حسن جبار", "8107", BookingStatus.NEEDS_PROVIDER),
@@ -76,7 +142,7 @@ internal object Samples {
             delivery: Boolean,
             lines: List<OrderLine>,
         ) = Order(
-            id = "s-pharmacy-$index", number = number, pharmacyId = MY_PROVIDER_ID, pharmacyName = account.displayName,
+            id = "${account.id}-$index", number = number, pharmacyId = account.id, pharmacyName = account.displayName,
             customerName = name, byMe = false, lines = lines, delivery = delivery, deliveryFee = account.deliveryFee,
             address = "${account.governorate} · ${account.area}", status = status, day = now.day, sample = true,
         )

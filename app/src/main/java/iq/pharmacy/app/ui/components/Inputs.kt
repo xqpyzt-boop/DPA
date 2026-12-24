@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -94,6 +95,20 @@ fun CodeInput(value: String, onValueChange: (String) -> Unit, label: String, mod
 }
 
 const val CODE_LENGTH = 4
+
+/** دائرة تمتلئ بعلامة صح: للجرعة المأخوذة، وللدواء المصروف. */
+@Composable
+fun CheckCircle(checked: Boolean, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .size(28.dp)
+            .background(if (checked) colors.primary else colors.card, CircleShape)
+            .border(1.5.dp, if (checked) colors.primary else colors.muted, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (checked) Icon(AppIcons.Check, contentDescription = null, modifier = Modifier.size(17.dp), tint = colors.onPrimary)
+    }
+}
 
 /** تبديل بين خيارين أو ثلاثة، مثل «الحجوزات | الطلبات». */
 @Composable
@@ -190,11 +205,19 @@ fun StarInput(stars: Int, onRate: (Int) -> Unit, modifier: Modifier = Modifier, 
 }
 
 @Composable
-fun QuantityStepper(quantity: Int, onChange: (Int) -> Unit, name: String, modifier: Modifier = Modifier) {
+fun QuantityStepper(
+    quantity: Int,
+    onChange: (Int) -> Unit,
+    name: String,
+    modifier: Modifier = Modifier,
+    /** عند الواحد يتحول زر التقليل إلى حذف، كما في السلة. */
+    removable: Boolean = true,
+) {
+    val removes = removable && quantity == 1
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
         StepButton(AppIcons.Plus, "زيادة $name") { onChange(quantity + 1) }
         Text(quantity.toString(), Modifier.widthIn(min = 28.dp), style = AppType.strong, textAlign = TextAlign.Center)
-        StepButton(if (quantity == 1) AppIcons.Trash else AppIcons.Minus, if (quantity == 1) "حذف $name" else "تقليل $name") {
+        StepButton(if (removes) AppIcons.Trash else AppIcons.Minus, if (removes) "حذف $name" else "تقليل $name") {
             onChange(quantity - 1)
         }
     }

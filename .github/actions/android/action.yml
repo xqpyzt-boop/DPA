@@ -1,11 +1,26 @@
-name: بناء تطبيق أندرويد وتجربته
+name: بناء التطبيق ونظام البيع وتجربتهما
 description: >-
-  عند طلب الدمج: اختبار وبناء، ثم تشغيل التطبيق على هاتف افتراضي وتصوير شاشاته.
-  عند الدمج في main: بناء، ثم نشر ملف APK في صفحة Releases.
+  عند طلب الدمج: اختبار وبناء، ثم تشغيل التطبيق على هاتف افتراضي ونظام البيع في متصفح، وتصوير شاشاتهما.
+  عند الدمج في main: بناء، ثم نشر الملفين في صفحة Releases.
 
 runs:
   using: composite
   steps:
+    - name: Test and build the sales system
+      shell: bash
+      run: |
+        node --test pos/test/core.test.js pos/test/sheet.test.js
+        python3 -m venv "$RUNNER_TEMP/python"
+        "$RUNNER_TEMP/python/bin/pip" install --quiet fonttools==4.67.0
+        "$RUNNER_TEMP/python/bin/python" scripts/build_pos.py report/Pharmacy-POS.html
+
+    - name: Try the sales system in Chrome
+      if: github.event_name == 'pull_request'
+      shell: bash
+      run: |
+        "$RUNNER_TEMP/python/bin/pip" install --quiet playwright==1.63.0
+        "$RUNNER_TEMP/python/bin/python" scripts/try_pos.py report/Pharmacy-POS.html report/pos-screens 2>&1 | tee report/pos-log.txt
+
     - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
       with:
         distribution: temurin
@@ -54,7 +69,7 @@ runs:
         enable-hw-keyboard: true
         script: python3 scripts/try_app.py app/build/outputs/apk/trial/app-trial.apk
 
-    - name: Publish the APK
+    - name: Publish the release
       if: github.event_name == 'push' && github.ref == 'refs/heads/main'
       shell: bash
       env:
@@ -62,7 +77,7 @@ runs:
       run: |
         mkdir -p report
         cp app/build/outputs/apk/trial/app-trial.apk report/Pharmacy-trial.apk
-        gh release create "trial-$GITHUB_RUN_NUMBER" report/Pharmacy-trial.apk \
+        gh release create "trial-$GITHUB_RUN_NUMBER" report/Pharmacy-trial.apk report/Pharmacy-POS.html \
           --target "$GITHUB_SHA" \
           --title "Pharmacy التجريبية $GITHUB_RUN_NUMBER" \
           --notes-file docs/release-notes.md

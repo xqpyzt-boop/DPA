@@ -25,10 +25,15 @@ class AppStore(
 
     private fun newId(): String = UUID.randomUUID().toString()
 
-    private fun AppState.withNotice(title: String, body: String, forProvider: Boolean): AppState {
-        val notice = Notice(newId(), title, body, now().millis, forProvider)
+    private fun AppState.withNotice(title: String, body: String, accountId: String? = null): AppState {
+        val notice = Notice(newId(), title, body, now().millis, forProvider = accountId != null, accountId = accountId.orEmpty())
         return copy(notices = (listOf(notice) + notices).take(MAX_NOTICES))
     }
+
+    private fun AppState.mapAccount(id: String, change: (ProviderAccount) -> ProviderAccount): AppState = copy(
+        providerAccount = providerAccount?.let { if (it.id == id) change(it) else it },
+        otherAccounts = otherAccounts.map { if (it.id == id) change(it) else it },
+    )
 
     private fun AppState.mapBooking(id: String, change: (Booking) -> Booking): AppState =
         copy(bookings = bookings.map { if (it.id == id) change(it) else it })
@@ -52,11 +57,15 @@ class AppStore(
         val moment = now()
         current.update { s ->
             val profile = Profile(name = name.trim(), phone = phone, email = email, passwordHash = passwordHash)
+            val care = Samples.patientCare(moment, profile.name)
             s.copy(
                 mode = Mode.PATIENT,
                 profile = profile,
                 bookings = s.bookings.filterNot { it.byMe } + Samples.patientBookings(moment, profile.name),
                 orders = s.orders.filterNot { it.byMe } + Samples.patientOrders(moment, profile.name),
+                visits = s.visits.filterNot { it.byMe } + care.visit,
+                scripts = s.scripts.filterNot { it.byMe } + care.script,
+                treatments = listOf(care.treatment),
             )
         }
     }
@@ -64,6 +73,12 @@ class AppStore(
     fun openPatientSide() = current.update { it.copy(mode = if (it.profile == null) Mode.GUEST else Mode.PATIENT) }
 
     fun openProviderSide() = current.update { if (it.providerAccount == null) it else it.copy(mode = Mode.PROVIDER) }
+
+    /** ينتقل إلى حساب آخر على الهاتف نفسه، مثل الصيدلية والعيادة لصاحب واحد. */
+    fun openAccount(id: String) = current.update { s ->
+        val account = s.account(id) ?: return@update s
+        s.copy(mode = Mode.PROVIDER, providerAccount = account, otherAccounts = s.accounts.filterNot { it.id == id })
+    }
 
     fun logout() = current.update { it.copy(mode = Mode.WELCOME) }
 
@@ -74,6 +89,9 @@ class AppStore(
         s.copy(
             bookings = s.bookings.filterNot { it.sample && it.byMe },
             orders = s.orders.filterNot { it.sample && it.byMe },
+            visits = s.visits.filterNot { it.sample && it.byMe },
+            scripts = s.scripts.filterNot { it.sample && it.byMe },
+            treatments = s.treatments.filterNot { it.sample },
         )
     }
 
@@ -87,6 +105,8 @@ class AppStore(
     fun renameProfile(name: String) = updateProfile { it.copy(name = name.trim()) }
 
     fun setPhoto(path: String?) = updateProfile { it.copy(photo = path) }
+
+    fun setAllergies(text: String) = updateProfile { it.copy(allergies = text.trim()) }
 
     fun setPhone(phone: String) = updateProfile { it.copy(phone = phone) }
 
@@ -107,7 +127,8 @@ class AppStore(
     fun removeFamilyMember(id: String) = updateProfile { p -> p.copy(family = p.family.filterNot { it.id == id }) }
 
     fun markNoticesRead(forProvider: Boolean) = current.update { s ->
-        s.copy(notices = s.notices.map { if (it.forProvider == forProvider) it.copy(read = true) else it })
+        val mine = s.noticesFor(forProvider).map { it.id }.toSet()
+        s.copy(notices = s.notices.map { if (it.id in mine) it.copy(read = true) else it })
     }
 
     // ———————————————————————— السلة والطلبات ————————————————————————
@@ -119,14 +140,21 @@ class AppStore(
         current.update { s ->
             val lines = if (s.cart.pharmacyId == pharmacyId) s.cart.lines else emptyList()
             val existing = lines.firstOrNull { it.medicineId == medicineId }
+            val most = s.mostOf(pharmacyId, medicineId)
             val updated = if (existing == null) {
                 lines + CartLine(medicineId, 1)
             } else {
-                lines.map { if (it === existing) it.copy(quantity = (it.quantity + 1).coerceAtMost(MAX_QUANTITY)) else it }
+                lines.map { if (it === existing) it.copy(quantity = (it.quantity + 1).coerceAtMost(most)) else it }
             }
             s.copy(cart = Cart(pharmacyId, updated))
         }
         return true
+    }
+
+    /** لا يطلب المراجع أكثر مما بقي في الصيدلية، إذا سجّلت الكمية. */
+    private fun AppState.mostOf(pharmacyId: String, medicineId: String): Int {
+        val left = provider(pharmacyId)?.stock?.firstOrNull { it.medicineId == medicineId }?.quantity ?: MAX_QUANTITY
+        return left.coerceIn(1, MAX_QUANTITY)
     }
 
     fun setQuantity(medicineId: String, quantity: Int) = current.update { s ->
@@ -134,7 +162,7 @@ class AppStore(
             when {
                 line.medicineId != medicineId -> line
                 quantity <= 0 -> null
-                else -> line.copy(quantity = quantity.coerceAtMost(MAX_QUANTITY))
+                else -> line.copy(quantity = quantity.coerceAtMost(s.mostOf(s.cart.pharmacyId.orEmpty(), medicineId)))
             }
         }
         s.copy(cart = if (lines.isEmpty()) Cart() else s.cart.copy(lines = lines))
@@ -143,7 +171,7 @@ class AppStore(
     fun placeOrder(delivery: Boolean, address: String, note: String, prescriptionImage: String?): String? {
         val before = state.value
         val pharmacy = before.cart.pharmacyId?.let { before.provider(it) } ?: return null
-        val lines = before.cartLines()
+        val lines = before.cartLines(now().day)
         if (lines.isEmpty()) return null
         return addOrder(pharmacy, lines, delivery, address, note, prescriptionImage) { it.copy(cart = Cart()) }
     }
@@ -167,7 +195,7 @@ class AppStore(
             )
             val added = s.copy(orders = listOf(order) + s.orders, nextOrderNumber = s.nextOrderNumber + 1)
             val noticed = if (pharmacy.mine) {
-                added.withNotice("طلب جديد", "طلب رقم ${order.number} من ${order.customerName}", forProvider = true)
+                added.withNotice("طلب جديد", "طلب رقم ${order.number} من ${order.customerName}", pharmacy.id)
             } else {
                 added
             }
@@ -179,7 +207,13 @@ class AppStore(
     fun advanceOrder(id: String) = current.update { s ->
         val order = s.orders.firstOrNull { it.id == id } ?: return@update s
         val next = OrderRules.next(order.status) ?: return@update s
-        val moved = s.mapOrder(id) { it.copy(status = next) }
+        val changed = s.mapOrder(id) { it.copy(status = next) }
+        // الكمية تنقص عند قبول الطلب، لأن العلب تُحجز لصاحبه
+        val moved = if (next == OrderStatus.ACCEPTED) {
+            changed.mapAccount(order.pharmacyId) { it.withdraw(order.lines.map { line -> line.medicineId to line.quantity }) }
+        } else {
+            changed
+        }
         if (!order.byMe) return@update moved
         val body = when (next) {
             OrderStatus.ACCEPTED -> "${order.pharmacyName} قبلت طلبك رقم ${order.number}"
@@ -188,14 +222,14 @@ class AppStore(
                 if (order.delivery) "طلبك رقم ${order.number} في الطريق إليك" else "طلبك رقم ${order.number} جاهز للاستلام"
             else -> "اكتمل طلبك رقم ${order.number}. قيّم الصيدلية."
         }
-        moved.withNotice("حالة الطلب", body, forProvider = false)
+        moved.withNotice("حالة الطلب", body)
     }
 
     fun rejectOrder(id: String, reason: String) = current.update { s ->
         val order = s.orders.firstOrNull { it.id == id && it.status == OrderStatus.SENT } ?: return@update s
         val rejected = s.mapOrder(id) { it.copy(status = OrderStatus.REJECTED, rejectReason = reason) }
         if (!order.byMe) return@update rejected
-        rejected.withNotice("اعتذرت الصيدلية", "${order.pharmacyName}: $reason", forProvider = false)
+        rejected.withNotice("اعتذرت الصيدلية", "${order.pharmacyName}: $reason")
     }
 
     fun cancelOrder(id: String) = current.update { s ->
@@ -212,7 +246,8 @@ class AppStore(
     fun reorder(id: String): Boolean {
         val s = state.value
         val order = s.orders.firstOrNull { it.id == id } ?: return false
-        val stock = s.provider(order.pharmacyId)?.stock.orEmpty().filter { it.available }.map { it.medicineId }.toSet()
+        val today = now().day
+        val stock = s.provider(order.pharmacyId)?.stock.orEmpty().filter { it.canSell(today) }.map { it.medicineId }.toSet()
         val lines = order.lines.filter { it.medicineId in stock }.map { CartLine(it.medicineId, it.quantity) }
         if (lines.isEmpty()) return false
         current.update { it.copy(cart = Cart(order.pharmacyId, lines)) }
@@ -242,10 +277,8 @@ class AppStore(
                 day = now().day, quotes = quotes,
             )
             val added = s.copy(prescriptions = listOf(request) + s.prescriptions)
-            if (s.providerAccount?.type == ProviderType.PHARMACY) {
-                added.withNotice("وصفة جديدة", "وصفة من ${request.customerName} بانتظار تسعيرك", forProvider = true)
-            } else {
-                added
+            s.accounts.filter { it.type == ProviderType.PHARMACY }.fold(added) { state, pharmacy ->
+                state.withNotice("وصفة جديدة", "وصفة من ${request.customerName} بانتظار تسعيرك", pharmacy.id)
             }
         }
         return id
@@ -289,13 +322,15 @@ class AppStore(
                 code = BookingRules.newCode(s.usedCodes(provider.id), random),
                 // العيادات المثال تؤكد فوراً، أما حسابك أنت فتؤكد منه بنفسك
                 status = if (provider.mine) BookingStatus.NEEDS_PROVIDER else BookingStatus.CONFIRMED,
+                // الحساسية المحفوظة تخص صاحب الهاتف، وليس أفراد عائلته
+                allergies = if (relative.isEmpty()) s.profile?.allergies.orEmpty() else "",
             )
             val added = s.copy(bookings = s.bookings + booking)
             if (provider.mine) {
                 added.withNotice(
                     "حجز جديد",
                     "$patientName، ${Fmt.fullDate(day)} الساعة ${Fmt.time(minute)}",
-                    forProvider = true,
+                    provider.id,
                 )
             } else {
                 added
@@ -307,13 +342,13 @@ class AppStore(
     fun confirmSession(id: String) = current.update { s ->
         val booking = s.bookings.firstOrNull { it.id == id && it.status == BookingStatus.NEEDS_PATIENT } ?: return@update s
         val confirmed = s.mapBooking(id) { it.copy(status = BookingStatus.CONFIRMED) }
-        if (booking.providerId != MY_PROVIDER_ID) return@update confirmed
-        confirmed.withNotice("المراجع أكّد الجلسة", "${booking.patientName}، ${Fmt.fullDate(booking.day)}", forProvider = true)
+        if (!s.isMine(booking.providerId)) return@update confirmed
+        confirmed.withNotice("المراجع أكّد الجلسة", "${booking.patientName}، ${Fmt.fullDate(booking.day)}", booking.providerId)
     }
 
     fun moveBooking(id: String, day: Long, minute: Int) = current.update { s ->
         val booking = s.bookings.firstOrNull { it.id == id && it.isOpen } ?: return@update s
-        val mine = booking.providerId == MY_PROVIDER_ID
+        val mine = s.isMine(booking.providerId)
         val moved = s.mapBooking(id) {
             it.copy(
                 day = day,
@@ -323,14 +358,14 @@ class AppStore(
             )
         }
         if (!mine) return@update moved
-        moved.withNotice("طلب تغيير موعد", "${booking.patientName}، ${Fmt.fullDate(day)} الساعة ${Fmt.time(minute)}", forProvider = true)
+        moved.withNotice("طلب تغيير موعد", "${booking.patientName}، ${Fmt.fullDate(day)} الساعة ${Fmt.time(minute)}", booking.providerId)
     }
 
     fun cancelBooking(id: String) = current.update { s ->
         val booking = s.bookings.firstOrNull { it.id == id && it.isOpen } ?: return@update s
         val cancelled = s.mapBooking(id) { it.copy(status = BookingStatus.CANCELLED) }
-        if (booking.providerId != MY_PROVIDER_ID) return@update cancelled
-        cancelled.withNotice("أُلغي حجز", "${booking.patientName}، ${Fmt.fullDate(booking.day)}", forProvider = true)
+        if (!s.isMine(booking.providerId)) return@update cancelled
+        cancelled.withNotice("أُلغي حجز", "${booking.patientName}، ${Fmt.fullDate(booking.day)}", booking.providerId)
     }
 
     fun rateBooking(id: String, stars: Int) = current.update { s ->
@@ -345,17 +380,16 @@ class AppStore(
         if (!BookingRules.shouldAskAttendance(booking, now().day)) return@update s
         val status = if (attended) BookingStatus.DISPUTED else BookingStatus.NO_SHOW
         val answered = s.mapBooking(id) { it.copy(status = status, answered = true) }
-        val account = s.providerAccount
-        if (!attended || booking.providerId != MY_PROVIDER_ID || account == null) return@update answered
+        if (!attended || !s.isMine(booking.providerId)) return@update answered
         answered
-            .copy(providerAccount = account.copy(disputes = account.disputes + 1))
-            .withNotice("خلاف على الحضور", "${booking.patientName} يقول إنه حضر موعد ${Fmt.fullDate(booking.day)}", forProvider = true)
+            .mapAccount(booking.providerId) { it.copy(disputes = it.disputes + 1) }
+            .withNotice("خلاف على الحضور", "${booking.patientName} يقول إنه حضر موعد ${Fmt.fullDate(booking.day)}", booking.providerId)
     }
 
     /** للتجربة فقط: العيادات المثال لا يوجد فيها من يُدخل الرمز. */
     fun tryAttendance(id: String) = current.update { s ->
         s.mapBooking(id) {
-            if (it.byMe && it.providerId != MY_PROVIDER_ID && it.status == BookingStatus.CONFIRMED) {
+            if (it.byMe && !s.isMine(it.providerId) && it.status == BookingStatus.CONFIRMED) {
                 it.copy(status = BookingStatus.ATTENDED)
             } else {
                 it
@@ -365,25 +399,33 @@ class AppStore(
 
     // ———————————————————————— مقدم الخدمة ————————————————————————
 
+    /** يضيف الحساب إلى الهاتف ويفتحه. التسجيل من جديد بالنوع نفسه يستبدل الحساب السابق وسجلاته. */
     fun activateProvider(account: ProviderAccount) {
         val moment = now()
         current.update { s ->
+            val pharmacy = account.type == ProviderType.PHARMACY
             val ready = account.copy(
+                id = accountIdFor(account.type),
                 freeFromDay = moment.day,
                 services = account.services.ifEmpty { DemoCatalog.starterServices(account.type) },
-                stock = if (account.type == ProviderType.PHARMACY) DemoCatalog.starterStock() else emptyList(),
+                stock = if (pharmacy) DemoCatalog.starterStock(moment.day) else emptyList(),
             )
-            val pharmacy = account.type == ProviderType.PHARMACY
+            val replaced = s.accounts.filter { it.type == account.type }.map { it.id }.toSet() + ready.id
+            val care = if (account.type == ProviderType.DOCTOR) Samples.clinicCare(ready, moment) else null
             s.copy(
                 mode = Mode.PROVIDER,
                 providerAccount = ready,
-                bookings = s.bookings.filterNot { it.providerId == MY_PROVIDER_ID } +
+                otherAccounts = s.accounts.filterNot { it.id in replaced },
+                bookings = s.bookings.filterNot { it.providerId in replaced } +
                     if (pharmacy) emptyList() else Samples.clinicBookings(ready, moment),
-                orders = s.orders.filterNot { it.pharmacyId == MY_PROVIDER_ID } +
+                orders = s.orders.filterNot { it.pharmacyId in replaced } +
                     if (pharmacy) Samples.pharmacyOrders(ready, moment) else emptyList(),
-                prescriptions = s.prescriptions.filter { it.byMe } +
-                    if (pharmacy) listOf(Samples.pharmacyPrescription(moment)) else emptyList(),
-                notices = s.notices.filterNot { it.forProvider },
+                prescriptions = if (pharmacy) s.prescriptions.filter { it.byMe } + Samples.pharmacyPrescription(moment) else s.prescriptions,
+                visits = s.visits.filterNot { it.doctorId in replaced } + listOfNotNull(care?.visit),
+                scripts = s.scripts.filterNot { it.doctorId in replaced || it.pharmacyId in replaced } + listOfNotNull(care?.script) +
+                    if (pharmacy) listOf(Samples.pharmacyScript(ready, moment)) else emptyList(),
+                drafts = if (account.type == ProviderType.DOCTOR) emptyList() else s.drafts,
+                notices = s.notices.filterNot { it.forProvider && it.accountId in replaced },
             )
         }
     }
@@ -395,7 +437,6 @@ class AppStore(
         accepted.withNotice(
             "تأكد حجزك",
             "${booking.providerName}، ${Fmt.fullDate(booking.day)} الساعة ${Fmt.time(booking.minute)}",
-            forProvider = false,
         )
     }
 
@@ -406,18 +447,17 @@ class AppStore(
         declined.withNotice(
             "اعتذرت العيادة عن موعدك",
             "${booking.providerName}، ${Fmt.fullDate(booking.day)}. اختر موعداً آخر.",
-            forProvider = false,
         )
     }
 
     fun enterAttendanceCode(code: String): AttendanceCheck {
-        val clinic = state.value.bookings.filter { it.providerId == MY_PROVIDER_ID }
+        val clinic = state.value.bookings.filter { it.providerId == state.value.providerAccount?.id }
         val result = BookingRules.checkAttendance(clinic, code, now().day)
         if (result is AttendanceCheck.Accepted) {
             current.update { s ->
                 val attended = s.mapBooking(result.booking.id) { it.copy(status = BookingStatus.ATTENDED) }
                 if (!result.booking.byMe) return@update attended
-                attended.withNotice("تم تسجيل حضورك", "كيف كانت زيارتك عند ${result.booking.providerName}؟", forProvider = false)
+                attended.withNotice("تم تسجيل حضورك", "كيف كانت زيارتك عند ${result.booking.providerName}؟")
             }
         }
         return result
@@ -429,7 +469,7 @@ class AppStore(
             ?: return@update s
         val marked = s.mapBooking(id) { it.copy(status = BookingStatus.NO_SHOW) }
         if (!booking.byMe) return@update marked
-        marked.withNotice("سجّلت العيادة أنك لم تحضر", "إذا كنت قد حضرت، افتح الحجز وأخبرنا.", forProvider = false)
+        marked.withNotice("سجّلت العيادة أنك لم تحضر", "إذا كنت قد حضرت، افتح الحجز وأخبرنا.")
     }
 
     /** يحدد الطبيب الجلسة التالية بعد الزيارة، ثم يؤكدها المراجع أو يغيّرها. */
@@ -455,7 +495,6 @@ class AppStore(
         planned.withNotice(
             "حدّد الطبيب جلستك التالية",
             "${booking.providerName}، ${Fmt.fullDate(day)} الساعة ${Fmt.time(minute)}. أكّد الموعد أو غيّره.",
-            forProvider = false,
         )
     }
 
@@ -463,19 +502,26 @@ class AppStore(
         it.copy(about = about.trim(), fee = fee, schedule = schedule, deliveryFee = deliveryFee, nightDuty = nightDuty)
     }
 
-    fun putStock(medicineId: String, price: Int, available: Boolean = true) = updateAccount { account ->
-        val item = StockItem(medicineId, price, available)
-        val exists = account.stock.any { it.medicineId == medicineId }
+    fun putStock(item: StockItem) = updateAccount { account ->
+        val exists = account.stock.any { it.medicineId == item.medicineId }
         account.copy(
-            stock = if (exists) account.stock.map { if (it.medicineId == medicineId) item else it } else listOf(item) + account.stock,
+            stock = if (exists) account.stock.map { if (it.medicineId == item.medicineId) item else it } else listOf(item) + account.stock,
         )
     }
 
     fun addCustomMedicine(name: String, form: String, price: Int, needsPrescription: Boolean) {
         val medicine = Medicine("my-${newId()}", name.trim(), "", form.trim(), "أدوية الصيدلية", needsPrescription)
         updateAccount { it.copy(customMedicines = it.customMedicines + medicine) }
-        putStock(medicine.id, price)
+        putStock(StockItem(medicine.id, price))
     }
+
+    /** ينقص الكميات المسجّلة، ولا يمس دواءً لم يسجّل الصيدلي كميته. */
+    private fun ProviderAccount.withdraw(boxes: List<Pair<String, Int>>): ProviderAccount = copy(
+        stock = stock.map { item ->
+            val taken = boxes.filter { (id, _) -> id == item.medicineId }.sumOf { (_, count) -> count }
+            if (item.quantity == null) item else item.copy(quantity = (item.quantity - taken).coerceAtLeast(0))
+        },
+    )
 
     fun removeStock(medicineId: String) = updateAccount { account ->
         account.copy(
@@ -496,7 +542,7 @@ class AppStore(
 
     fun addOffer(badge: String, title: String, extra: String, endsOnDay: Long) = updateAccount { account ->
         val offer = Offer(
-            id = newId(), providerId = MY_PROVIDER_ID, type = account.type, badge = badge.trim(), title = title.trim(),
+            id = newId(), providerId = account.id, type = account.type, badge = badge.trim(), title = title.trim(),
             place = "${account.displayName} · ${account.area}", endsOnDay = endsOnDay, extra = extra.trim(),
         )
         account.copy(offers = listOf(offer) + account.offers)
@@ -507,19 +553,217 @@ class AppStore(
     fun quotePrescription(requestId: String, total: Int, note: String) = current.update { s ->
         val account = s.providerAccount ?: return@update s
         val request = s.prescriptions.firstOrNull { it.id == requestId } ?: return@update s
-        val quote = Quote(MY_PROVIDER_ID, account.displayName, total, note.trim())
+        val quote = Quote(account.id, account.displayName, total, note.trim())
         val quoted = s.copy(
             prescriptions = s.prescriptions.map { item ->
                 if (item.id != requestId) {
                     item
                 } else {
-                    item.copy(quotes = listOf(quote) + item.quotes.filterNot { it.pharmacyId == MY_PROVIDER_ID })
+                    item.copy(quotes = listOf(quote) + item.quotes.filterNot { it.pharmacyId == account.id })
                 }
             },
         )
         if (!request.byMe) return@update quoted
-        quoted.withNotice("عرض سعر جديد", "${account.displayName}: ${Fmt.money(total)}", forProvider = false)
+        quoted.withNotice("عرض سعر جديد", "${account.displayName}: ${Fmt.money(total)}")
     }
+
+    // ———————————————————————— المراجعة ووصفة الطبيب ————————————————————————
+
+    /** المراجعة كما هي محفوظة، أو صفحة فارغة إذا لم تُكتب بعد. */
+    private fun AppState.savedDraft(bookingId: String): VisitDraft {
+        val visit = visitOf(bookingId)
+        val script = visit?.let { scriptsOf(it.id).firstOrNull() }
+        return VisitDraft(
+            bookingId = bookingId, diagnosis = visit?.diagnosis.orEmpty(), advice = visit?.advice.orEmpty(),
+            medicines = script?.medicines.orEmpty().map { it.waiting() }, pharmacyId = script?.pharmacyId.orEmpty(),
+        )
+    }
+
+    /** العلاج كما كتبه الطبيب، بلا رد الصيدلية السابقة. */
+    private fun PrescribedMedicine.waiting() = copy(given = Given.WAITING, quantity = 0, price = 0)
+
+    /** يفتح المراجعة للكتابة، ويكمل ما بدأه الطبيب من قبل إن وُجد. */
+    fun openDraft(bookingId: String) = current.update { s ->
+        if (s.drafts.any { it.bookingId == bookingId }) s else s.copy(drafts = s.drafts + s.savedDraft(bookingId))
+    }
+
+    /** عند الخروج: تبقى المسودة إذا كُتب فيها شيء جديد فقط. */
+    fun leaveDraft(bookingId: String) = current.update { s ->
+        val unchanged = s.savedDraft(bookingId)
+        s.copy(drafts = s.drafts.filterNot { it == unchanged })
+    }
+
+    fun editDraft(bookingId: String, change: (VisitDraft) -> VisitDraft) = current.update { s ->
+        s.copy(drafts = s.drafts.map { if (it.bookingId == bookingId) change(it) else it })
+    }
+
+    fun dropDraft(bookingId: String) = current.update { s -> s.copy(drafts = s.drafts.filterNot { it.bookingId == bookingId }) }
+
+    fun putMedicine(bookingId: String, medicine: PrescribedMedicine) = editDraft(bookingId) { draft ->
+        val sorted = medicine.copy(id = medicine.id.ifEmpty { newId() }, times = medicine.times.distinct().sorted())
+        val exists = draft.medicines.any { it.id == sorted.id }
+        draft.copy(medicines = if (exists) draft.medicines.map { if (it.id == sorted.id) sorted else it } else draft.medicines + sorted)
+    }
+
+    fun removeMedicine(bookingId: String, id: String) =
+        editDraft(bookingId) { draft -> draft.copy(medicines = draft.medicines.filterNot { it.id == id }) }
+
+    /** يحفظ المراجعة، ويرسل العلاجات وحدها إلى الصيدلية التي اختارها الطبيب. يعيد null إذا لم تكتمل. */
+    fun finishVisit(bookingId: String): String? {
+        val before = state.value
+        val draft = before.drafts.firstOrNull { it.bookingId == bookingId && it.ready } ?: return null
+        val booking = before.bookings.firstOrNull { it.id == bookingId && it.status == BookingStatus.ATTENDED } ?: return null
+        val account = before.providerAccount ?: return null
+        val old = before.visitOf(bookingId)
+        if (old != null && !before.canEditVisit(old.id)) return null
+        val pharmacy = before.provider(draft.pharmacyId)
+        if (draft.medicines.isNotEmpty() && pharmacy == null) return null
+        val moment = now()
+        val visit = Visit(
+            id = old?.id ?: newId(), bookingId = bookingId, doctorId = account.id, doctorName = account.displayName,
+            specialty = account.specialty, patientName = booking.patientName, byMe = booking.byMe, relative = booking.relative,
+            day = booking.day, minute = booking.minute, diagnosis = draft.diagnosis.trim(), advice = draft.advice.trim(),
+        )
+        val script = if (draft.medicines.isEmpty() || pharmacy == null) {
+            null
+        } else {
+            DoctorScript(
+                id = old?.let { before.scriptsOf(it.id).firstOrNull()?.id } ?: newId(), visitId = visit.id, doctorId = account.id,
+                doctorName = account.displayName, specialty = account.specialty, patientName = booking.patientName, byMe = booking.byMe,
+                pharmacyId = pharmacy.id, pharmacyName = pharmacy.name, medicines = draft.medicines, day = moment.day, minute = moment.minute,
+            )
+        }
+        current.update { s ->
+            val saved = s.copy(
+                visits = listOf(visit) + s.visits.filterNot { it.id == visit.id },
+                scripts = listOfNotNull(script) + s.scripts.filterNot { it.visitId == visit.id },
+                drafts = s.drafts.filterNot { it.bookingId == bookingId },
+            )
+            val told = if (booking.byMe) {
+                val sent = if (script == null) "التشخيص محفوظ في مراجعاتك." else "الوصفة في الطريق إلى ${script.pharmacyName}."
+                saved.withNotice("${if (old == null) "كتب" else "عدّل"} ${account.displayName} مراجعتك", sent)
+            } else {
+                saved
+            }
+            if (script != null && s.isMine(script.pharmacyId)) told.scriptArrived(script) else told
+        }
+        return visit.id
+    }
+
+    private fun AppState.scriptArrived(script: DoctorScript): AppState =
+        withNotice("وصفة طبيب", "${script.doctorName}، للمراجع ${script.patientName}", script.pharmacyId)
+
+    /** ما قرره الصيدلي لعلاج واحد بعد تدقيقه. */
+    data class Decision(val id: String, val given: Boolean, val quantity: Int = 1, val price: Int = 0)
+
+    /** يسجّل ما صُرف فعلاً، وينقص الكمية، ويبدأ مواعيد العلاج عند المراجع. */
+    fun dispense(scriptId: String, decisions: List<Decision>) = current.update { s ->
+        val script = s.scripts.firstOrNull { it.id == scriptId && it.status == ScriptStatus.SENT } ?: return@update s
+        val chosen = decisions.associateBy { it.id }
+        val medicines = script.medicines.map { medicine ->
+            val decision = chosen[medicine.id]
+            if (decision?.given == true) {
+                medicine.copy(given = Given.YES, quantity = decision.quantity.coerceAtLeast(1), price = decision.price)
+            } else {
+                medicine.copy(given = Given.NO)
+            }
+        }
+        val done = script.copy(
+            medicines = medicines,
+            status = if (medicines.any { it.given == Given.YES }) ScriptStatus.DISPENSED else ScriptStatus.UNAVAILABLE,
+        )
+        val saved = s
+            .copy(scripts = s.scripts.map { if (it.id == scriptId) done else it })
+            .mapAccount(script.pharmacyId) { account ->
+                account.withdraw(done.given.map { it.medicineId to it.quantity })
+            }
+        val reported = if (s.isMine(script.doctorId)) {
+            saved.withNotice("ردّت الصيدلية على وصفتك", "${script.pharmacyName}: ${summary(done)} للمراجع ${script.patientName}", script.doctorId)
+        } else {
+            saved
+        }
+        if (!script.byMe) return@update reported
+        val person = s.visits.firstOrNull { it.id == script.visitId }?.let { if (it.relative.isEmpty()) "" else "${it.relative} ${it.patientName}" }.orEmpty()
+        val started = done.given.map { Treatments.start(it, script.visitId, person, now()) }
+        reported
+            .copy(treatments = started + reported.treatments)
+            .withNotice(
+                if (started.isEmpty()) "وصفتك غير متوفرة في ${script.pharmacyName}" else "صُرف علاجك في ${script.pharmacyName}",
+                if (started.isEmpty()) "اختر صيدلية أخرى من مراجعتك." else "${summary(done)}. تجد مواعيد كل علاج في «علاجي».",
+            )
+    }
+
+    private fun summary(script: DoctorScript): String {
+        val missing = script.notGiven.size
+        return when {
+            missing == 0 -> "صُرف ${Fmt.medicines(script.given.size)}"
+            script.given.isEmpty() -> "لا يتوفر شيء من الوصفة"
+            else -> "صُرف ${Fmt.medicines(script.given.size)}، ولم يتوفر ${Fmt.medicines(missing)}"
+        }
+    }
+
+    /** ينقل المراجع ما لم يُصرف بعد إلى صيدلية أخرى، إذا لم يتوفر الدواء في صيدلية الطبيب. */
+    fun moveScript(scriptId: String, pharmacyId: String): String? {
+        val before = state.value
+        val script = before.scripts.firstOrNull { it.id == scriptId } ?: return null
+        val pharmacy = before.provider(pharmacyId) ?: return null
+        val rest = script.notGiven
+        if (rest.isEmpty() || pharmacyId == script.pharmacyId) return null
+        val moment = now()
+        val moved = script.copy(
+            id = newId(), pharmacyId = pharmacy.id, pharmacyName = pharmacy.name, status = ScriptStatus.SENT,
+            medicines = rest.map { it.waiting() }, day = moment.day, minute = moment.minute,
+        )
+        current.update { s ->
+            val kept = script.copy(medicines = script.given).takeIf { it.medicines.isNotEmpty() }
+            val changed = s.copy(scripts = listOf(moved) + s.scripts.mapNotNull { if (it.id == scriptId) kept else it })
+            val told = if (script.status == ScriptStatus.SENT && s.isMine(script.pharmacyId)) {
+                changed.withNotice("نقل المراجع وصفته", "${script.patientName} اختار صيدلية أخرى", script.pharmacyId)
+            } else {
+                changed
+            }
+            if (pharmacy.mine) told.scriptArrived(moved) else told
+        }
+        return moved.id
+    }
+
+    /** للتجربة فقط: الصيدليات المثال لا يوجد فيها من يصرف الوصفة. */
+    fun tryDispense(scriptId: String) {
+        val s = state.value
+        val script = s.scripts.firstOrNull { it.id == scriptId && !s.isMine(it.pharmacyId) } ?: return
+        val today = now().day
+        val stock = s.provider(script.pharmacyId)?.stock.orEmpty().filter { it.canSell(today) }.associateBy { it.medicineId }
+        dispense(
+            scriptId,
+            script.medicines.map { medicine ->
+                val item = stock[medicine.medicineId]
+                Decision(medicine.id, given = item != null, price = item?.price ?: 0)
+            },
+        )
+    }
+
+    // ———————————————————————— علاج المراجع ————————————————————————
+
+    private fun updateTreatment(id: String, change: (Treatment) -> Treatment) = current.update { s ->
+        s.copy(treatments = s.treatments.map { if (it.id == id) change(it) else it })
+    }
+
+    fun setTaken(dose: Dose, taken: Boolean) = updateTreatment(dose.treatment.id) {
+        it.copy(taken = if (taken) it.taken + dose.key else it.taken - dose.key)
+    }
+
+    /** زر «أخذته» في التذكير: يشمل كل علاجات هذا الوقت. */
+    fun markTaken(day: Long, minute: Int) = state.value.dosesOn(day).filter { it.minute == minute }.forEach { setTaken(it, true) }
+
+    /** يغيّر المراجع الساعة لتناسب يومه، ويبقى عدد الجرعات كما كتبه الطبيب. */
+    fun setTimes(id: String, times: List<Int>) = updateTreatment(id) {
+        val sorted = times.distinct().sorted()
+        if (sorted.size == it.times.size) it.copy(times = sorted) else it
+    }
+
+    fun stopTreatment(id: String) = updateTreatment(id) { it.copy(stoppedOn = now().day) }
+
+    fun resumeTreatment(id: String) = updateTreatment(id) { it.copy(stoppedOn = null) }
 
     private companion object {
         const val MAX_NOTICES = 60

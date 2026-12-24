@@ -7,6 +7,7 @@ import androidx.navigation.NavHostController
 import iq.pharmacy.app.core.AppState
 import iq.pharmacy.app.core.ProviderType
 import iq.pharmacy.app.data.AppContainer
+import iq.pharmacy.app.data.Notifications
 
 val LocalApp = staticCompositionLocalOf<AppContainer> { error("AppContainer is not provided") }
 val LocalRouter = staticCompositionLocalOf<Router> { error("Router is not provided") }
@@ -18,6 +19,8 @@ object Routes {
     const val PROVIDER_SIGNUP = "provider-signup"
     const val VERIFY_PHONE = "verify-phone"
     const val PATIENT = "patient"
+    /** حساب المراجع مفتوحاً على «علاجي»، عند الضغط على تذكير جرعة. */
+    const val CARE = "care"
     const val PROVIDER = "provider"
 
     const val SEARCH = "search"
@@ -36,6 +39,7 @@ object Routes {
     const val BILLING = "billing"
     const val NEW_STOCK = "new-stock"
     const val NEW_OFFER = "new-offer"
+    const val POS = "pos"
 
     const val ID = "id"
     const val EXTRA = "extra"
@@ -53,6 +57,15 @@ object Routes {
     const val NEXT_SESSION = "next-session/{$ID}"
     const val CLINIC_BOOKING = "clinic-booking/{$ID}"
     const val PHARMACY_ORDER = "pharmacy-order/{$ID}"
+    const val STOCK_ITEM = "stock-item/{$ID}"
+    const val DISPENSE = "dispense/{$ID}"
+    const val VISIT_EDITOR = "visit-editor/{$ID}"
+    const val VISIT_MEDICINE = "visit-medicine/{$ID}?$EXTRA={$EXTRA}"
+    const val VISIT_PHARMACY = "visit-pharmacy/{$ID}"
+    const val RECORD = "record/{$ID}"
+    const val VISIT = "visit/{$ID}"
+    const val MOVE_SCRIPT = "move-script/{$ID}"
+    const val TREATMENT = "treatment/{$ID}"
 
     fun directory(type: ProviderType) = "directory/${type.name}"
     fun medicine(id: String) = "medicine/$id"
@@ -67,6 +80,15 @@ object Routes {
     fun nextSession(bookingId: String) = "next-session/$bookingId"
     fun clinicBooking(id: String) = "clinic-booking/$id"
     fun pharmacyOrder(id: String) = "pharmacy-order/$id"
+    fun stockItem(medicineId: String) = "stock-item/$medicineId"
+    fun dispense(scriptId: String) = "dispense/$scriptId"
+    fun visitEditor(bookingId: String) = "visit-editor/$bookingId"
+    fun visitMedicine(bookingId: String, lineId: String = "") = "visit-medicine/$bookingId?$EXTRA=$lineId"
+    fun visitPharmacy(bookingId: String) = "visit-pharmacy/$bookingId"
+    fun record(visitId: String) = "record/$visitId"
+    fun visit(visitId: String) = "visit/$visitId"
+    fun moveScript(scriptId: String) = "move-script/$scriptId"
+    fun treatment(id: String) = "treatment/$id"
 }
 
 class Router(private val nav: NavHostController) {
@@ -97,6 +119,13 @@ class Router(private val nav: NavHostController) {
             popUpTo(nav.graph.id) { inclusive = true }
             launchSingleTop = true
         }
+    }
+
+    /** ما ضغطه المستخدم في الإشعار: صفحة العلاج، أو صفحة الحجز فوق الرئيسية. */
+    fun openNotice(target: String, state: AppState) {
+        if (target == Notifications.OPEN_CARE) return restart(Routes.CARE)
+        restart(Routes.PATIENT)
+        if (state.bookings.any { it.id == target }) nav.navigate(Routes.booking(target))
     }
 
     /** بعد التسجيل: يعود إلى ما كان يفعله، أو يفتح الرئيسية إذا جاء من شاشة الترحيب. */
