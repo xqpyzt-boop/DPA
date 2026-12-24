@@ -124,7 +124,7 @@ class Phone:
     def home(self):
         """يرجع إلى رئيسية المراجع من أي صفحة."""
         for _ in range(8):
-            if self.find("أطباء"):
+            if self.find("ابحث عن دواء، طبيب، مختبر…"):
                 return
             self.back()
         raise AssertionError("لم نصل إلى الصفحة الرئيسية")

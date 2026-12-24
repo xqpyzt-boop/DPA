@@ -1,6 +1,5 @@
 package iq.pharmacy.app.ui.patient
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,11 +7,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,8 +22,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import iq.pharmacy.app.core.AppState
 import iq.pharmacy.app.core.Fmt
@@ -59,7 +54,7 @@ import iq.pharmacy.app.ui.components.SectionTitle
 import iq.pharmacy.app.ui.components.StarInput
 import iq.pharmacy.app.ui.components.Tone
 import iq.pharmacy.app.ui.components.TwoLines
-import iq.pharmacy.app.ui.components.rememberPhoto
+import iq.pharmacy.app.ui.components.WholePhoto
 import iq.pharmacy.app.ui.components.rememberPhotoPicker
 import iq.pharmacy.app.ui.components.tone
 import iq.pharmacy.app.ui.icons.AppIcons
@@ -177,15 +172,9 @@ private fun SelectNewestAddress(state: AppState, current: String?, onSelect: (St
 private fun PhotoBox(path: String?, hint: String, onChange: (String?) -> Unit) {
     val message = LocalMessage.current
     val picker = rememberPhotoPicker(onFailed = { message(PHOTO_FAILED) }, onPicked = { onChange(it) })
-    val image = rememberPhoto(path)
     AppCard {
-        if (image != null) {
-            Image(
-                image,
-                contentDescription = "صورة الوصفة",
-                modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp).clip(RoundedCornerShape(16.dp)),
-                contentScale = ContentScale.Crop,
-            )
+        if (path != null) {
+            WholePhoto(path, "صورة الوصفة", maxHeight = 380.dp)
             SecondaryButton("تغيير الصورة", { onChange(null) }, Modifier.fillMaxWidth(), icon = AppIcons.Repeat)
         } else {
             Text(hint, style = AppType.note, color = colors.muted)
@@ -293,7 +282,7 @@ fun OrderScreen(state: AppState, orderId: String) {
             }
         }
         item { OrderBill(order) }
-        if (order.prescriptionImage != null) item { PrescriptionPhoto(order.prescriptionImage) }
+        if (order.prescriptionImage != null) item { WholePhoto(order.prescriptionImage, "صورة الوصفة") }
         if (OrderRules.canCancel(order.status)) {
             item { SecondaryButton("إلغاء الطلب", { cancelling = true }, Modifier.fillMaxWidth(), danger = true) }
         }
@@ -367,17 +356,6 @@ fun OrderBill(order: Order) {
 }
 
 @Composable
-fun PrescriptionPhoto(path: String) {
-    val image = rememberPhoto(path) ?: return
-    Image(
-        image,
-        contentDescription = "صورة الوصفة",
-        modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).clip(RoundedCornerShape(20.dp)),
-        contentScale = ContentScale.Crop,
-    )
-}
-
-@Composable
 fun PrescriptionScreen() {
     val store = LocalApp.current.store
     val router = LocalRouter.current
@@ -448,7 +426,7 @@ fun QuotesScreen(state: AppState, requestId: String) {
                 }
             }
         }
-        if (request.image != null) item { PrescriptionPhoto(request.image) }
+        if (request.image != null) item { WholePhoto(request.image, "صورة الوصفة") }
         item { Text("الأسعار أمثلة للتجربة، ولم تُرسل صورتك إلى أحد.", style = AppType.caption, color = colors.muted) }
     }
 }

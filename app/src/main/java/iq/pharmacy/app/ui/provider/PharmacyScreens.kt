@@ -55,6 +55,7 @@ import iq.pharmacy.app.ui.components.TabScreen
 import iq.pharmacy.app.ui.components.TabTitle
 import iq.pharmacy.app.ui.components.Tone
 import iq.pharmacy.app.ui.components.TwoLines
+import iq.pharmacy.app.ui.components.WholePhoto
 import iq.pharmacy.app.ui.components.tone
 import iq.pharmacy.app.ui.icons.AppIcons
 import iq.pharmacy.app.ui.navigation.LocalApp
@@ -62,7 +63,6 @@ import iq.pharmacy.app.ui.navigation.LocalRouter
 import iq.pharmacy.app.ui.navigation.Routes
 import iq.pharmacy.app.ui.patient.MissingScreen
 import iq.pharmacy.app.ui.patient.OrderBill
-import iq.pharmacy.app.ui.patient.PrescriptionPhoto
 import iq.pharmacy.app.ui.theme.AppType
 import iq.pharmacy.app.ui.theme.colors
 
@@ -163,7 +163,7 @@ fun PharmacyOrderScreen(state: AppState, orderId: String) {
             item { NoteBox("يُخصم الطلب من رصيدك عند قبوله فقط.") }
         }
         item { OrderBill(order) }
-        if (order.prescriptionImage != null) item { PrescriptionPhoto(order.prescriptionImage) }
+        if (order.prescriptionImage != null) item { WholePhoto(order.prescriptionImage, "صورة الوصفة") }
     }
     if (rejecting) {
         OptionsSheet(
@@ -193,7 +193,7 @@ private fun PrescriptionQuoteCard(request: PrescriptionRequest) {
             if (sent != null) Badge("أُرسل السعر", Tone.OK)
         }
         if (request.image != null) {
-            PrescriptionPhoto(request.image)
+            WholePhoto(request.image, "صورة الوصفة")
         } else {
             Hint("وصفة مثال، بلا صورة.")
         }
