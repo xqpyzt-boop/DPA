@@ -5,6 +5,8 @@ captures/
 *.apk
 *.aab
 .kotlin/
+report/
+__pycache__/
 
 # إعدادات الجهاز المحلي
 local.properties
