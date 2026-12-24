@@ -35,6 +35,7 @@ import iq.pharmacy.app.core.AppState
 import iq.pharmacy.app.core.BillingRules
 import iq.pharmacy.app.core.DemoCatalog
 import iq.pharmacy.app.core.Fmt
+import iq.pharmacy.app.core.Mode
 import iq.pharmacy.app.core.Phone
 import iq.pharmacy.app.core.ProviderAccount
 import iq.pharmacy.app.core.ProviderType
@@ -154,18 +155,18 @@ fun ProviderSignupScreen(state: AppState) {
         item { StepBar(if (step == VERIFY) DETAILS else step) }
         when (step) {
             DETAILS -> {
-                if (state.providerAccount != null) {
+                item { TypePicker(type) { type = it } }
+                state.accounts.firstOrNull { it.type == type }?.let { existing ->
                     item {
                         NoteBox(
-                            "على هذا الهاتف حساب باسم ${state.providerAccount.displayName}. التسجيل من جديد يستبدله.",
+                            "على هذا الهاتف ${type.label} باسم ${existing.displayName}. التسجيل من جديد يستبدل هذا الحساب وسجلاته.",
                             icon = AppIcons.Alert,
                             tone = Tone.WARN,
-                            action = "ادخل إلى الحساب الموجود",
+                            action = if (state.mode == Mode.WELCOME) "ادخل إلى الحساب الموجود" else null,
                             onAction = { router.go(Routes.LOGIN) },
                         )
                     }
                 }
-                item { TypePicker(type) { type = it } }
                 item {
                     AppTextField(
                         ownerName, { ownerName = it }, if (doctor) "الاسم الكامل" else "اسم صاحب الإجازة",

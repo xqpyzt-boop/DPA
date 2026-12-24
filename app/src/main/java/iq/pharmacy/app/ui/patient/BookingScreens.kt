@@ -25,9 +25,10 @@ import iq.pharmacy.app.core.Booking
 import iq.pharmacy.app.core.BookingRules
 import iq.pharmacy.app.core.BookingStatus
 import iq.pharmacy.app.core.Fmt
-import iq.pharmacy.app.core.MY_PROVIDER_ID
 import iq.pharmacy.app.core.provider
+import iq.pharmacy.app.core.scriptsOf
 import iq.pharmacy.app.core.takenSlots
+import iq.pharmacy.app.core.visitOf
 import iq.pharmacy.app.ui.components.AppCard
 import iq.pharmacy.app.ui.components.AppScreen
 import iq.pharmacy.app.ui.components.Badge
@@ -47,6 +48,7 @@ import iq.pharmacy.app.ui.components.SlotPicker
 import iq.pharmacy.app.ui.components.StarInput
 import iq.pharmacy.app.ui.components.Tone
 import iq.pharmacy.app.ui.components.TwoLines
+import iq.pharmacy.app.ui.components.VisitCard
 import iq.pharmacy.app.ui.components.tone
 import iq.pharmacy.app.ui.icons.AppIcons
 import iq.pharmacy.app.ui.navigation.LocalApp
@@ -213,7 +215,7 @@ fun BookingScreen(state: AppState, bookingId: String) {
         }
         if (booking.status == BookingStatus.CONFIRMED && booking.day >= today) {
             item { AttendanceCode(booking, today) }
-            if (booking.providerId != MY_PROVIDER_ID) {
+            if (!state.isMine(booking.providerId)) {
                 item {
                     NoteBox(
                         "للتجربة: هذه عيادة مثال، فلا يوجد فيها من يُدخل رمزك.",
@@ -225,6 +227,10 @@ fun BookingScreen(state: AppState, bookingId: String) {
         }
         if (BookingRules.shouldAskAttendance(booking, today)) {
             item { AttendanceQuestion(booking) }
+        }
+        state.visitOf(booking.id)?.let { visit ->
+            item { SectionTitle("التشخيص والوصفة") }
+            item { VisitCard(visit, state.scriptsOf(visit.id), today, forDoctor = false) { router.go(Routes.visit(visit.id)) } }
         }
         if (booking.status == BookingStatus.DISPUTED) {
             item {
