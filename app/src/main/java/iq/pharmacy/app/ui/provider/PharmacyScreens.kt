@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -31,6 +32,7 @@ import iq.pharmacy.app.core.ScriptStatus
 import iq.pharmacy.app.core.StockItem
 import iq.pharmacy.app.core.StockRules
 import iq.pharmacy.app.core.medicine
+import iq.pharmacy.app.core.scriptsAtExamples
 import iq.pharmacy.app.core.searchScore
 import iq.pharmacy.app.core.toAsciiDigits
 import iq.pharmacy.app.ui.components.AppCard
@@ -96,6 +98,7 @@ fun PharmacyHomeTab(state: AppState, account: ProviderAccount) {
                 ),
             )
         }
+        elsewhere(state, account)
         if (scripts.isNotEmpty()) {
             item { SectionTitle("وصفات أطباء تنتظر الصرف") }
             scripts.forEach { script -> item(key = script.id) { ScriptCard(script, today) } }
@@ -109,6 +112,21 @@ fun PharmacyHomeTab(state: AppState, account: ProviderAccount) {
             item { AppCard { EmptyState(AppIcons.Box, "لا طلبات مفتوحة", "تظهر هنا طلبات الزبائن حالما تصل.") } }
         }
         open.forEach { order -> item(key = order.id) { IncomingOrder(order) } }
+    }
+}
+
+/** للتجربة: وصفة كتبها صاحب الهاتف كطبيب واختار لها صيدلية مثال، فيبحث عنها هنا ولا يجدها. */
+private fun LazyListScope.elsewhere(state: AppState, account: ProviderAccount) {
+    state.scriptsAtExamples().forEach { script ->
+        item(key = "elsewhere-${script.id}") {
+            val store = LocalApp.current.store
+            NoteBox(
+                "وصفة ${script.patientName} التي كتبتها أُرسلت إلى ${script.pharmacyName}، وهي صيدلية مثال.",
+                tone = Tone.WARN,
+                action = "انقلها إلى صيدليتي",
+                onAction = { store.moveScript(script.id, account.id) },
+            )
+        }
     }
 }
 
@@ -128,6 +146,7 @@ fun PharmacyOrdersTab(state: AppState, account: ProviderAccount) {
         item { ChipRow(listOf(false to "المفتوحة", true to "المنتهية"), finished, { finished = it }) }
         if (fromDoctors) {
             val shown = state.doctorScripts(account).filter { (it.status != ScriptStatus.SENT) == finished }
+            if (!finished) elsewhere(state, account)
             if (shown.isEmpty()) item { EmptyState(AppIcons.Document, "لا وصفات هنا", "تظهر الوصفة حالما يختار الطبيب صيدليتك.") }
             shown.forEach { script -> item(key = script.id) { ScriptCard(script, today) } }
         } else {

@@ -130,25 +130,46 @@ private fun Labelled(label: String, content: @Composable () -> Unit) {
     }
 }
 
-/** للتجربة فقط: الصيدليات المثال لا يوجد فيها من يصرف الوصفة. */
+/** للتجربة فقط: الصيدليات المثال لا يوجد فيها من يستلم الوصفة. ننقلها إلى صيدلية هذا الهاتف، أو نصرفها كأن الصيدلية فعلت. */
 @Composable
 fun TryDispense(state: AppState, script: DoctorScript) {
     val store = LocalApp.current.store
     if (script.status != ScriptStatus.SENT || state.isMine(script.pharmacyId)) return
-    NoteBox(
-        "للتجربة: هذه صيدلية مثال، فلا يوجد فيها من يصرف الوصفة.",
-        action = "اصرفها كأن الصيدلية فعلت",
-        onAction = { store.tryDispense(script.id) },
-    )
+    val mine = state.accounts.firstOrNull { it.type == ProviderType.PHARMACY }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        NoteBox(
+            "للتجربة: ${script.pharmacyName} صيدلية مثال، فلا يوجد فيها من يستلم الوصفة.",
+            action = "اصرفها كأن الصيدلية فعلت",
+            onAction = { store.tryDispense(script.id) },
+        )
+        if (mine != null) {
+            SecondaryButton("أرسلها إلى صيدليتي", { store.moveScript(script.id, mine.id) }, Modifier.fillMaxWidth())
+        }
+    }
 }
 
 /** الصيدليات مرتبة حسب ما يتوفر عندها من الوصفة. يختار منها الطبيب، أو المراجع إذا أراد تغييرها. */
 fun LazyListScope.pharmacyChoices(matches: List<PharmacyMatch>, wanted: Int, now: Moment, selected: String, onPick: (Provider) -> Unit) {
-    matches.forEach { match ->
+    // في التجربة: صيدلية هذا الهاتف هي الوحيدة التي تستلم فعلاً، فنفصلها عن الأمثلة
+    val (mine, examples) = matches.partition { it.pharmacy.mine }
+    fun choices(group: List<PharmacyMatch>) = group.forEach { match ->
         item(key = match.pharmacy.id) {
             PharmacyChoice(match, wanted, isOpenNow(match.pharmacy.schedule, now), match.pharmacy.id == selected) { onPick(match.pharmacy) }
         }
     }
+    if (mine.isNotEmpty()) {
+        item { SectionTitle("صيدليتك") }
+        choices(mine)
+    }
+    item { SectionTitle("صيدليات مثال") }
+    item {
+        Text(
+            "للتجربة فقط: لا يوجد فيها من يستلم الوصفة." + if (mine.isEmpty()) " لتستلمها بنفسك، أضف صيدلية من «حسابي»." else "",
+            style = AppType.small,
+            color = colors.muted,
+        )
+    }
+    choices(examples)
 }
 
 @Composable
@@ -175,7 +196,6 @@ private fun PharmacyChoice(match: PharmacyMatch, wanted: Int, open: Boolean, sel
                 else -> Badge("يتوفر ${match.available} من $wanted", Tone.WARN)
             }
             Text(if (open) "مفتوح الآن" else "مغلق الآن", style = AppType.captionStrong, color = if (open) colors.ok else colors.muted)
-            if (pharmacy.mine) Text("صيدليتك", style = AppType.captionStrong, color = colors.primaryText)
         }
     }
 }

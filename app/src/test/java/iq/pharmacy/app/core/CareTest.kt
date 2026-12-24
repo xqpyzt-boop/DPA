@@ -177,6 +177,26 @@ class CareTest {
     }
 
     @Test
+    fun `a prescription sent to an example pharmacy can be brought to my pharmacy`() {
+        val bookingId = attendedBooking()
+        val scriptId = prescribe(bookingId, "ph-shifa", medicine("amlodipine", 8 * 60))
+        assertEquals(listOf(scriptId), state.scriptsAtExamples().map { it.id })
+        val moved = store.moveScript(scriptId, shopId)!!
+        assertTrue(state.scriptsAtExamples().isEmpty())
+        assertEquals(shopId, script(moved).pharmacyId)
+        assertEquals(listOf(moved), state.scriptsOf(state.visitOf(bookingId)!!.id).map { it.id })
+    }
+
+    @Test
+    fun `registering the pharmacy again keeps the prescriptions my doctor sent to it`() {
+        val bookingId = attendedBooking()
+        val scriptId = prescribe(bookingId, shopId, medicine("amlodipine", 8 * 60))
+        store.activateProvider(pharmacy)
+        assertEquals(shopId, script(scriptId).pharmacyId)
+        assertEquals(ScriptStatus.SENT, script(scriptId).status)
+    }
+
+    @Test
     fun `every prescribed dose is counted, whenever the treatment starts`() {
         val prescribed = medicine("amoxicillin", 8 * 60, 14 * 60, 20 * 60, days = 5)
         val treatment = Treatments.start(prescribed, "v", "", Moment(100, 15 * 60, 0))
