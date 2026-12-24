@@ -1,0 +1,22 @@
+# نواتج البناء
+.gradle/
+build/
+captures/
+*.apk
+*.aab
+.kotlin/
+
+# إعدادات الجهاز المحلي
+local.properties
+.idea/
+*.iml
+.DS_Store
+
+# أسرار: لا تُرفع إلى المستودع أبداً، مكانها GitHub Secrets
+*.jks
+*.keystore
+*.p12
+google-services.json
+service-account*.json
+secrets.properties
+.env
