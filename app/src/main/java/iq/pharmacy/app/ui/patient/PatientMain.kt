@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +48,7 @@ import iq.pharmacy.app.ui.components.AttendanceCodeBox
 import iq.pharmacy.app.ui.components.BookingCard
 import iq.pharmacy.app.ui.components.BottomBar
 import iq.pharmacy.app.ui.components.EmptyState
+import iq.pharmacy.app.ui.components.GpsButton
 import iq.pharmacy.app.ui.components.IconTile
 import iq.pharmacy.app.ui.components.LocalMessage
 import iq.pharmacy.app.ui.components.LocationSheet
@@ -57,6 +59,7 @@ import iq.pharmacy.app.ui.components.SecondaryButton
 import iq.pharmacy.app.ui.components.SectionTitle
 import iq.pharmacy.app.ui.components.TabItem
 import iq.pharmacy.app.ui.components.TabScreen
+import iq.pharmacy.app.ui.components.TwoLines
 import iq.pharmacy.app.ui.components.icon
 import iq.pharmacy.app.ui.icons.AppIcons
 import iq.pharmacy.app.ui.navigation.LocalApp
@@ -114,9 +117,19 @@ fun HomeTab(state: AppState, openBookings: () -> Unit, openCare: () -> Unit) {
     val sessions = state.sessionsToConfirm(today)
     val order = state.orders.firstOrNull { it.byMe && it.isOpen }
     val doses = state.dosesOn(today)
+    val app = LocalApp.current
+    LaunchedEffect(Unit) { app.refreshLocation() }
 
     TabScreen {
         item { HomeHeader(state) }
+        if (state.autoLocation && state.point == null) {
+            item {
+                AppCard {
+                    TwoLines("أين أنت الآن؟", "نحدد موقعك بالـGPS لنعرض الأقرب إليك.")
+                    GpsButton("حدد موقعي بالـGPS") { found, name -> store.setGpsLocation(found.point, name) }
+                }
+            }
+        }
         item { SearchButton { router.go(Routes.SEARCH) } }
         item { PrescriptionBanner { gate { router.go(Routes.PRESCRIPTION) } } }
         item { Categories { router.go(Routes.directory(it)) } }
@@ -195,7 +208,11 @@ private fun HomeHeader(state: AppState) {
         )
     }
     if (picking) {
-        LocationSheet(state.governorate, state.area, { picking = false }, store::setLocation)
+        LocationSheet(
+            state.governorate, state.area, { picking = false },
+            onGps = { found, name -> store.setGpsLocation(found.point, name) },
+            onPick = store::setLocation,
+        )
     }
 }
 

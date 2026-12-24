@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -39,7 +40,10 @@ import iq.pharmacy.app.ui.components.AppCard
 import iq.pharmacy.app.ui.components.BottomBar
 import iq.pharmacy.app.ui.components.DividerLine
 import iq.pharmacy.app.ui.components.IconTile
+import iq.pharmacy.app.ui.components.LinkButton
 import iq.pharmacy.app.ui.components.NoteBox
+import iq.pharmacy.app.ui.components.PlaceCard
+import iq.pharmacy.app.ui.components.PrimaryButton
 import iq.pharmacy.app.ui.components.ProviderFace
 import iq.pharmacy.app.ui.components.RoundIconButton
 import iq.pharmacy.app.ui.components.TabItem
@@ -48,6 +52,7 @@ import iq.pharmacy.app.ui.components.TabTitle
 import iq.pharmacy.app.ui.components.Tone
 import iq.pharmacy.app.ui.components.TwoLines
 import iq.pharmacy.app.ui.components.icon
+import iq.pharmacy.app.ui.components.place
 import iq.pharmacy.app.ui.icons.AppIcons
 import iq.pharmacy.app.ui.navigation.LocalApp
 import iq.pharmacy.app.ui.navigation.LocalRouter
@@ -123,6 +128,18 @@ fun ProviderGreeting(state: AppState, account: ProviderAccount) {
     }
 }
 
+/** يظهر في رئيسية مقدم الخدمة حتى يحدد مكانه على الخريطة. */
+fun LazyListScope.placeReminder(account: ProviderAccount) {
+    if (account.point != null) return
+    item {
+        val router = LocalRouter.current
+        NoteBox(
+            "لم تحدد موقع ${account.type.place} على الخريطة بعد.",
+            icon = AppIcons.Pin, tone = Tone.WARN, action = "حدد الموقع", onAction = { router.go(Routes.PLACE) },
+        )
+    }
+}
+
 @Composable
 fun FreePeriodCard(account: ProviderAccount) {
     val router = LocalRouter.current
@@ -189,6 +206,16 @@ private fun ProviderAccountTab(state: AppState, account: ProviderAccount) {
                     )
                 }
                 if (account.type.takesBookings) StandingNote(account.disputes)
+            }
+        }
+        item {
+            PlaceCard("موقع ${account.type.place}", account.displayName, account.governorate, account.area, account.landmark, account.point) {
+                if (account.point == null) {
+                    Hint("لم تحدده على الخريطة بعد، فلا يعرف المراجع بعدك عنه.", colors.warn)
+                    PrimaryButton("حدد الموقع بالـGPS", { router.go(Routes.PLACE) }, Modifier.fillMaxWidth(), icon = AppIcons.Pin)
+                } else {
+                    LinkButton("تغيير الموقع", { router.go(Routes.PLACE) })
+                }
             }
         }
         item {

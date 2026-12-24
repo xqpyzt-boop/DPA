@@ -61,10 +61,10 @@ fun MedicineLine(medicine: PrescribedMedicine, modifier: Modifier = Modifier) {
             Text("${medicine.dose} · ${medicine.schedule}", style = AppType.small, color = colors.muted)
             if (medicine.note.isNotBlank()) Text(medicine.note, style = AppType.small)
         }
-        when (medicine.given) {
-            Given.WAITING -> Unit
-            Given.YES -> Badge("صُرف", Tone.OK)
-            Given.NO -> Badge("غير متوفر", Tone.WARN)
+        when {
+            medicine.stopped -> Badge("أوقفه الطبيب", Tone.DANGER)
+            medicine.given == Given.YES -> Badge("صُرف", Tone.OK)
+            medicine.given == Given.NO -> Badge("غير متوفر", Tone.WARN)
         }
     }
 }
@@ -94,6 +94,18 @@ fun LazyListScope.visitDetails(visit: Visit, scripts: List<DoctorScript>, today:
             if (visit.advice.isNotBlank()) {
                 DividerLine()
                 Labelled("ملاحظات الطبيب") { Text(visit.advice, style = AppType.body) }
+            }
+        }
+    }
+    if (visit.changes.isNotEmpty()) {
+        item {
+            AppCard(spacing = 8.dp) {
+                Text("تغييرات الطبيب على العلاج", style = AppType.heading)
+                visit.changes.forEach { change ->
+                    DividerLine()
+                    Text(change.text, style = AppType.body)
+                    Text("${Fmt.date(change.day, today)}، ${Fmt.time(change.minute)}", style = AppType.small, color = colors.muted)
+                }
             }
         }
     }

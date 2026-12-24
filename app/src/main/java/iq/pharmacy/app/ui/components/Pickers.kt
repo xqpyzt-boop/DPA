@@ -36,8 +36,10 @@ import iq.pharmacy.app.core.BookingRules
 import iq.pharmacy.app.core.DemoCatalog
 import iq.pharmacy.app.core.Fmt
 import iq.pharmacy.app.core.Moment
+import iq.pharmacy.app.core.PlaceName
 import iq.pharmacy.app.core.Schedule
 import iq.pharmacy.app.core.StockRules
+import iq.pharmacy.app.data.FoundPlace
 import iq.pharmacy.app.ui.icons.AppIcons
 import iq.pharmacy.app.ui.navigation.LocalRouter
 import iq.pharmacy.app.ui.navigation.Routes
@@ -87,10 +89,24 @@ fun OptionsSheet(title: String, options: List<String>, selected: String, onDismi
 }
 
 @Composable
-fun LocationSheet(governorate: String, area: String, onDismiss: () -> Unit, onPick: (String, String) -> Unit) {
+fun LocationSheet(
+    governorate: String,
+    area: String,
+    onDismiss: () -> Unit,
+    /** يضيف زر الـGPS أعلى الاختيار اليدوي. */
+    onGps: ((FoundPlace, PlaceName) -> Unit)? = null,
+    onPick: (String, String) -> Unit,
+) {
     var chosen by remember { mutableStateOf(governorate) }
     var place by remember { mutableStateOf(area) }
     SheetFrame(onDismiss) {
+        if (onGps != null) {
+            GpsButton("حدد موقعي بالـGPS") { found, name ->
+                onDismiss()
+                onGps(found, name)
+            }
+            Text("أو اختره بيدك", style = AppType.small, color = colors.muted)
+        }
         Text("المحافظة", style = AppType.screen)
         ChipFlow(DemoCatalog.governorates, chosen) {
             if (it != chosen) place = ""
