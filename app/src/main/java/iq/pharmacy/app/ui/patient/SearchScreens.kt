@@ -49,6 +49,7 @@ import iq.pharmacy.app.ui.components.IconTile
 import iq.pharmacy.app.ui.components.LocalMessage
 import iq.pharmacy.app.ui.components.MedicineCard
 import iq.pharmacy.app.ui.components.NoteBox
+import iq.pharmacy.app.ui.components.PlaceCard
 import iq.pharmacy.app.ui.components.PrimaryButton
 import iq.pharmacy.app.ui.components.ProviderCard
 import iq.pharmacy.app.ui.components.RatingLabel
@@ -60,6 +61,7 @@ import iq.pharmacy.app.ui.components.Tone
 import iq.pharmacy.app.ui.components.TwoLines
 import iq.pharmacy.app.ui.components.icon
 import iq.pharmacy.app.ui.components.isOpenNow
+import iq.pharmacy.app.ui.components.place
 import iq.pharmacy.app.ui.icons.AppIcons
 import iq.pharmacy.app.ui.navigation.LocalApp
 import iq.pharmacy.app.ui.navigation.LocalRouter
@@ -325,6 +327,7 @@ fun ProviderScreen(state: AppState, providerId: String) {
     ) {
         if (preview) item { NoteBox("هكذا تظهر صفحتك للمراجعين. الأزرار تعمل من حساب المراجع فقط.") }
         item { ProviderHeader(provider) }
+        if (provider.point != null || provider.landmark.isNotBlank()) item { ProviderPlace(provider) }
         item { ProviderHours(provider) }
         if (provider.about.isNotBlank()) {
             item {
@@ -364,6 +367,14 @@ fun ProviderScreen(state: AppState, providerId: String) {
             }
         }
     }
+}
+
+/** عنوان المكان الذي حدده صاحبه، مع زر يفتحه في الخرائط. */
+@Composable
+fun ProviderPlace(provider: Provider) {
+    PlaceCard(
+        "موقع ${provider.type.place}", provider.name, provider.governorate, provider.area, provider.landmark, provider.point, provider.distanceKm,
+    )
 }
 
 @Composable
