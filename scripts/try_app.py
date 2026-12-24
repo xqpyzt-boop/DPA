@@ -49,7 +49,9 @@ class Phone:
         raise RuntimeError("uiautomator لم يستجب")
 
     def find(self, label, exact=True, last=False):
-        matches = [b for t, b in self.nodes() if (t == label if exact else label in t)]
+        # أزرار النظام تظهر أحياناً بأحرف كبيرة
+        wanted = label.casefold()
+        matches = [b for t, b in self.nodes() if (t.casefold() == wanted if exact else wanted in t.casefold())]
         return (matches[-1] if last else matches[0]) if matches else None
 
     def wait(self, label, exact=True, seconds=12, last=False):
@@ -327,10 +329,15 @@ def pharmacy(phone):
     phone.back()
 
 
-def reopen(phone):
-    """ما حفظه المستخدم يبقى بعد إغلاق التطبيق."""
+def restart():
     adb("shell", "am", "force-stop", PACKAGE)
     adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/iq.pharmacy.app.MainActivity")
+    time.sleep(1)
+
+
+def reopen(phone):
+    """ما حفظه المستخدم يبقى بعد إغلاق التطبيق."""
+    restart()
     phone.wait("الطلبات المفتوحة")
     phone.tap("أدويتي")
     phone.wait("أزيثرومايسين 500 ملغم")
@@ -346,21 +353,21 @@ def main():
     adb("logcat", "-c", check=False)
     adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/iq.pharmacy.app.MainActivity")
     phone = Phone()
-    problem = None
+    problems = []
     for scenario in SCENARIOS:
         try:
             scenario(phone)
         except Exception as error:  # noqa: BLE001 - أي خطأ يعني فشل التجربة
-            problem = f"{scenario.__name__}: {error}"
+            problems.append(f"{scenario.__name__}: {error}")
             phone.shot(f"failed-{scenario.__name__}")
-            break
+            restart()
     crashes = adb("logcat", "-d", "-b", "crash", check=False)
     log = OUT.parent / "app-log.txt"
-    log.write_text((problem or "نجحت التجربة") + "\n\n" + crashes, encoding="utf-8")
+    log.write_text(("\n\n".join(problems) or "نجحت التجربة") + "\n\n" + crashes, encoding="utf-8")
     if PACKAGE in crashes:
-        problem = "توقف التطبيق أثناء التجربة:\n" + crashes[-3000:]
-    if problem:
-        sys.exit(problem)
+        problems.append("توقف التطبيق أثناء التجربة:\n" + crashes[-3000:])
+    if problems:
+        sys.exit("\n\n".join(problems))
     print(f"نجحت التجربة، {phone.count} لقطة")
 
 
