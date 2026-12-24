@@ -39,6 +39,7 @@ import iq.pharmacy.app.core.Mode
 import iq.pharmacy.app.core.Phone
 import iq.pharmacy.app.core.ProviderAccount
 import iq.pharmacy.app.core.ProviderType
+import iq.pharmacy.app.core.firstSchedule
 import iq.pharmacy.app.ui.components.AppCard
 import iq.pharmacy.app.ui.components.AppScreen
 import iq.pharmacy.app.ui.components.AppTextField
@@ -141,6 +142,7 @@ fun ProviderSignupScreen(state: AppState) {
                                 phone = number.orEmpty(),
                                 licensePhoto = photo,
                                 freeFromDay = store.now().day,
+                                schedule = firstSchedule(type),
                             ),
                         )
                         step = DONE

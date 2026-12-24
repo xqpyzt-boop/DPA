@@ -1,6 +1,7 @@
 package iq.pharmacy.app.ui.provider
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
@@ -194,11 +195,10 @@ private fun DispenseCard(
             SwitchLine("يُصرف", given, onGive)
             if (given) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        if (enough == null) "عدد العلب" else "عدد العلب، ويكفي العلاج ${Fmt.boxes(enough)}",
-                        Modifier.weight(1f),
-                        style = AppType.body,
-                    )
+                    Column(Modifier.weight(1f)) {
+                        Text("عدد العلب", style = AppType.body)
+                        if (enough != null) Hint("يلزم للعلاج كله ${Fmt.boxes(enough)}")
+                    }
                     QuantityStepper(boxes, { onBoxes(it.coerceIn(1, MOST_BOXES)) }, "عدد علب ${medicine.name}", removable = false)
                 }
                 if (item == null) PriceField(price, onPrice, "سعر العلبة")

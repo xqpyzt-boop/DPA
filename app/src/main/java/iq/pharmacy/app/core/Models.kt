@@ -38,7 +38,10 @@ data class Medicine(
     val needsPrescription: Boolean = false,
     /** الأسماء التجارية المعروفة، بالعربية والإنجليزية. */
     val brands: String = "",
-)
+) {
+    /** الاسم العلمي والعبوة. الدواء الذي أضافه الصيدلي بيده لا اسم علمياً له. */
+    val details: String get() = if (nameEn.isBlank()) form else "${Fmt.latin(nameEn)} · $form"
+}
 
 @Serializable
 data class StockItem(
@@ -68,6 +71,10 @@ data class Schedule(
     val endMinute: Int = 21 * 60,
     val slotMinutes: Int = 30,
 )
+
+/** الدوام الذي يبدأ به الحساب الجديد، ثم يعدّله صاحبه: الصيدلية تفتح كل يوم، والعيادة مساءً. */
+fun firstSchedule(type: ProviderType): Schedule =
+    if (type == ProviderType.PHARMACY) Schedule((1..7).toSet(), startMinute = 9 * 60, endMinute = 23 * 60) else Schedule()
 
 @Serializable
 data class Provider(

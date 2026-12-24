@@ -138,9 +138,20 @@ data class Dose(val treatment: Treatment, val day: Long, val index: Int) {
     val minute: Int get() = treatment.times[index]
     val key: String get() = "$day:$index"
     val taken: Boolean get() = key in treatment.taken
+
+    /** مضى وقتها ولم تُسجَّل. لا نقترح أخذها بعد ذلك، حتى لا تقترب من الجرعة التالية. */
+    fun isMissed(now: Moment): Boolean = !taken && Treatments.lateBy(day, minute, now) > Treatments.LATE_MINUTES
 }
 
+/** أقرب جرعة لم تؤخذ ولم يفت وقتها. */
+fun List<Dose>.nextDose(now: Moment): Dose? = firstOrNull { !it.taken && !it.isMissed(now) }
+
 object Treatments {
+    const val LATE_MINUTES = 90
+
+    /** كم دقيقة مضت على وقت الجرعة. الرقم السالب يعني أن وقتها لم يحن. */
+    fun lateBy(day: Long, minute: Int, now: Moment): Long = (now.day - day) * 24 * 60 + now.minute - minute
+
     /** مواعيد شائعة يختارها الطبيب بضغطة، ثم يعدّل أي وقت منها. */
     val presets: List<Pair<String, List<Int>>> = listOf(
         "مرة يومياً" to listOf(8 * 60),
@@ -229,14 +240,14 @@ fun AppState.canEditVisit(visitId: String): Boolean = scriptsOf(visitId).none { 
 
 data class PharmacyMatch(val pharmacy: Provider, val available: Int)
 
-/** الصيدليات مرتبة حسب ما يتوفر عندها من الوصفة، ثم الأقرب. صيدليتك المسجّلة على الهاتف تظهر أولاً. */
+/** الصيدليات مرتبة حسب ما يتوفر عندها من الوصفة، ثم الأقرب. لا نقدّم صيدلية لأي سبب آخر. */
 fun AppState.pharmaciesFor(medicines: List<PrescribedMedicine>, today: Long): List<PharmacyMatch> = providers()
     .filter { it.type == ProviderType.PHARMACY }
     .map { pharmacy ->
         val ready = pharmacy.stock.filter { it.canSell(today) }.map { it.medicineId }.toSet()
         PharmacyMatch(pharmacy, medicines.count { it.medicineId in ready })
     }
-    .sortedWith(compareBy({ !it.pharmacy.mine }, { -it.available }, { it.pharmacy.distanceKm ?: 0.0 }))
+    .sortedWith(compareBy({ -it.available }, { it.pharmacy.distanceKm ?: 0.0 }))
 
 data class MedicineSuggestion(
     val medicine: Medicine,
