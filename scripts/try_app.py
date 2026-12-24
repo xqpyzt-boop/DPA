@@ -196,12 +196,37 @@ def sign_up(phone):
     phone.scroll(up=True)
 
 
+def gps(longitude, latitude):
+    adb("emu", "geo", "fix", str(longitude), str(latitude), check=False)
+
+
+def locate(phone):
+    """موقع المراجع بضغطة واحدة: إذن، ثم GPS، ثم اسم المحافظة والمنطقة."""
+    gps(44.4245, 33.3005)
+    phone.tap("حدد موقعي بالـGPS")
+    phone.tap("While using the app")
+    gps(44.4246, 33.3006)
+    for _ in range(40):
+        if not phone.find("أين أنت الآن؟"):
+            break
+        time.sleep(1)
+    phone.absent("أين أنت الآن؟")
+    phone.wait("بغداد ·", exact=False)
+    phone.shot("located")
+
+
+def pick_place(phone, name, longitude, latitude):
+    """موقع العيادة أو الصيدلية بالـGPS."""
+    gps(longitude, latitude)
+    phone.tap_below("حدد الموقع بالـGPS")
+    gps(longitude, latitude + 0.0001)
+    phone.wait(f"حُدد موقع {name}", seconds=40)
+
+
 def emergency(phone):
     phone.tap("طوارئ")
     phone.wait("اتصل بالطوارئ 911")
-    phone.tap("اسمح بالموقع")
-    phone.tap("While using the app")
-    adb("emu", "geo", "fix", "44.4009", "33.2989", check=False)
+    gps(44.4009, 33.2989)
     phone.wait("الدقة نحو", exact=False, seconds=40)
     phone.shot("emergency")
     # يفتح لوحة الاتصال بالرقم فقط، ولا يتصل
@@ -371,6 +396,7 @@ def doctor(phone):
     phone.fill("الاسم الكامل", "Samer Ali")
     phone.tap_below("اختر")
     phone.tap("باطنية")
+    pick_place(phone, "العيادة", 44.4180, 33.3040)
     phone.shot("provider-sign-up")
     register(phone, "doctor")
     phone.wait("إدخال رمز الحضور")
@@ -393,13 +419,13 @@ def doctor(phone):
     phone.wait("ابحث باسم المراجع أو التشخيص")
     phone.shot("records")
     phone.tap("حسابي")
-    phone.wait("الرصيد والباقات")
+    phone.wait("موقع العيادة")
     phone.shot("doctor-account")
-    phone.tap("الدوام والكشفية")
+    phone.tap_below("الدوام والكشفية")
     phone.wait("أيام الدوام")
     phone.shot("clinic-settings")
     phone.back()
-    phone.tap("الرصيد والباقات")
+    phone.tap_below("الرصيد والباقات")
     phone.wait("طرق الدفع")
     phone.shot("billing")
     phone.back()
@@ -437,7 +463,18 @@ def prescribe(phone):
     phone.wait("بانتظار الصيدلية")
     phone.shot("record")
     phone.tap_below("اصرفها كأن الصيدلية فعلت")
-    phone.wait("صُرف من هذه الوصفة، فلم تعد المراجعة قابلة للتعديل.")
+    phone.wait("صُرف")
+    # المراجع استلم العلاج، ثم غيّر الطبيب الجرعة
+    phone.tap("تعديل التشخيص أو العلاج")
+    phone.tap_below("تغيير الجرعة أو الدواء")
+    phone.tap_below("حبتان")
+    phone.shot("change-dose")
+    phone.tap("حفظ التعديل")
+    phone.wait("استلم المراجع علاجه.", exact=False)
+    phone.shot("change-treatment")
+    phone.tap("حفظ التعديل")
+    phone.wait("تغييرات الطبيب على العلاج")
+    phone.shot("treatment-changed")
 
 
 def pharmacy(phone):
@@ -450,7 +487,14 @@ def pharmacy(phone):
     register(phone, "pharmacy")
     phone.wait("وصفات أطباء تنتظر الصرف")
     phone.shot("pharmacy-home")
-    phone.tap("دقّق الوصفة")
+    phone.tap("حدد الموقع")
+    pick_place(phone, "الصيدلية", 44.4300, 33.2990)
+    phone.fill("أقرب نقطة دالة (اختياري)", "Opposite the bakery")
+    phone.shot("pharmacy-place")
+    phone.tap("حفظ الموقع")
+    phone.wait("وصفات أطباء تنتظر الصرف")
+    phone.absent("حدد الموقع")
+    phone.tap_below("دقّق الوصفة")
     phone.wait("كتبها د. أحمد عبد الله", exact=False)
     phone.shot("dispense")
     phone.scroll()
@@ -496,6 +540,8 @@ def whole_loop(phone):
     phone.wait("اطلب بالوصفة")
     phone.tap("أطباء")
     phone.tap_below("د. Samer Ali")
+    phone.wait("موقع العيادة")
+    phone.shot("clinic-place")
     phone.tap("احجز موعداً", exact=False)
     phone.tap_day()
     phone.tap_first_time()
@@ -732,7 +778,7 @@ def reopen(phone):
 
 
 SCENARIOS = [
-    sign_up, emergency, order, prescription, book, care, tabs, doctor, pharmacy, whole_loop, notifications, reopen, large_text,
+    sign_up, locate, emergency, order, prescription, book, care, tabs, doctor, pharmacy, whole_loop, notifications, reopen, large_text,
     sign_in_and_delete,
 ]
 

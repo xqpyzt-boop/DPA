@@ -119,10 +119,92 @@ class CareTest {
         assertEquals(listOf("valsartan"), script(scriptId).medicines.map { it.medicineId })
         assertEquals(1, state.scriptsOf(state.visitOf(bookingId)!!.id).size)
 
-        store.dispense(scriptId, listOf(AppStore.Decision(script(scriptId).medicines.single().id, true)))
-        assertFalse(state.canEditVisit(state.visitOf(bookingId)!!.id))
+    }
+
+    /** وصفة من علاجين استلمهما المراجع كاملين. */
+    private fun dispensedVisit(): Pair<String, List<PrescribedMedicine>> {
+        val bookingId = attendedBooking()
+        val scriptId = prescribe(bookingId, shopId, medicine("amlodipine", 8 * 60, days = 30), medicine("paracetamol", 8 * 60, 20 * 60))
+        store.dispense(scriptId, script(scriptId).medicines.map { AppStore.Decision(it.id, true, 1, 4_000) })
+        store.openAccount(clinicId)
         store.openDraft(bookingId)
-        assertNull(store.finishVisit(bookingId))
+        return bookingId to script(scriptId).medicines
+    }
+
+    @Test
+    fun `the doctor changes a dose the patient already has`() {
+        val (bookingId, lines) = dispensedVisit()
+        store.setTaken(state.dosesOn(today).first { it.minute == 20 * 60 }, true)
+        val draft = state.drafts.single().medicines.first { it.id == lines[0].id }
+        store.putMedicine(bookingId, draft.copy(dose = "حبتان", times = listOf(21 * 60), days = 10))
+        val visitId = store.finishVisit(bookingId)!!
+
+        // لا وصفة ثانية إلى الصيدلية، وما صُرف يبقى مسجلاً
+        val saved = state.scriptsOf(visitId).single()
+        assertEquals(ScriptStatus.DISPENSED, saved.status)
+        assertEquals("حبتان", saved.medicines.first { it.id == lines[0].id }.dose)
+        assertEquals(8_000, saved.total)
+        assertTrue("كان: حبة واحدة" in state.visitOf(bookingId)!!.changes.single().text)
+        // الجرعة القديمة لا تظهر مع الجديدة، ولا يستطيع المراجع استئنافها
+        assertEquals(listOf("حبتان"), state.dosesOn(today + 1).filter { it.treatment.line == lines[0].id }.map { it.treatment.dose })
+        store.resumeTreatment(state.treatments.first { it.id == lines[0].id }.id)
+        assertEquals(3, state.dosesOn(today + 1).size)
+        // العلاج الذي لم يتغير يبقى كما هو بجرعاته المأخوذة
+        assertTrue(state.dosesOn(today).first { it.minute == 20 * 60 }.taken)
+        assertEquals("غيّر د. سامر علي علاجك", state.notices.first { !it.forProvider }.title)
+
+        // تغيير ثانٍ يوقف الأول أيضاً
+        store.openDraft(bookingId)
+        store.putMedicine(bookingId, state.drafts.single().medicines.first { it.id == lines[0].id }.copy(dose = "نصف حبة"))
+        store.finishVisit(bookingId)
+        assertEquals(listOf("نصف حبة"), state.dosesOn(today + 2).filter { it.treatment.line == lines[0].id }.map { it.treatment.dose })
+    }
+
+    @Test
+    fun `the doctor replaces a medicine, and only the new one goes to the pharmacy`() {
+        val (bookingId, lines) = dispensedVisit()
+        val new = medicine("valsartan", 9 * 60)
+        // من صفحة التعديل نفسها: اسم آخر مكان الأول
+        store.putMedicine(bookingId, new.copy(id = lines[0].id))
+        val visitId = store.finishVisit(bookingId)!!
+        val scripts = state.scriptsOf(visitId)
+        val sent = scripts.single { it.status == ScriptStatus.SENT }
+        assertEquals(listOf("valsartan"), sent.medicines.map { it.medicineId })
+        assertTrue(sent.medicines.single().id != lines[0].id)
+        assertTrue(scripts.single { it.status == ScriptStatus.DISPENSED }.medicines.first { it.id == lines[0].id }.stopped)
+        assertTrue(state.dosesOn(today + 1).none { it.treatment.name == lines[0].name })
+        assertEquals(2, state.dosesOn(today + 1).size)
+
+        store.dispense(sent.id, listOf(AppStore.Decision(sent.medicines.single().id, true)))
+        assertEquals(3, state.dosesOn(today + 1).size)
+        // فتح المراجعة وحفظها بلا تغيير لا يرسل شيئاً ولا يكتب تغييراً
+        val before = state.scripts to state.visitOf(bookingId)
+        store.openAccount(clinicId)
+        store.openDraft(bookingId)
+        store.finishVisit(bookingId)
+        assertEquals(before.first.toSet(), state.scripts.toSet())
+        assertEquals(before.second, state.visitOf(bookingId))
+    }
+
+    @Test
+    fun `changing a dose leaves the undispensed rest where it is`() {
+        val bookingId = attendedBooking()
+        val scriptId = prescribe(bookingId, shopId, medicine("amlodipine", 8 * 60), medicine("vitamind", 14 * 60))
+        store.dispense(scriptId, listOf(AppStore.Decision(script(scriptId).medicines[0].id, true)))
+        store.openAccount(clinicId)
+        store.openDraft(bookingId)
+        store.putMedicine(bookingId, state.drafts.single().medicines[0].copy(note = "مع الماء"))
+        store.finishVisit(bookingId)
+        assertEquals(listOf(Given.YES, Given.NO), script(scriptId).medicines.map { it.given })
+        assertEquals("مع الماء", state.treatments.first { it.line == script(scriptId).medicines[0].id }.note)
+        assertEquals(1, state.scriptsOf(state.visitOf(bookingId)!!.id).size)
+        // أما إذا غيّر الناقص فيُرسل وحده
+        store.openDraft(bookingId)
+        store.removeMedicine(bookingId, state.drafts.single().medicines[1].id)
+        store.putMedicine(bookingId, medicine("vitaminc", 9 * 60))
+        store.finishVisit(bookingId)
+        assertEquals(1, script(scriptId).medicines.size)
+        assertEquals(listOf("vitaminc"), state.scripts.first { it.status == ScriptStatus.SENT && !it.sample }.medicines.map { it.medicineId })
     }
 
     @Test
@@ -166,7 +248,6 @@ class CareTest {
         assertEquals(ScriptStatus.UNAVAILABLE, script(scriptId).status)
         assertTrue(state.dosesOn(today + 1).isEmpty())
         // يستطيع الطبيب أن يكتب بديلاً، لأن شيئاً لم يُصرف
-        assertTrue(state.canEditVisit(state.visitOf(bookingId)!!.id))
         store.openDraft(bookingId)
         assertEquals(Given.WAITING, state.drafts.single().medicines.single().given)
         // الخروج بلا تغيير لا يترك مسودة
