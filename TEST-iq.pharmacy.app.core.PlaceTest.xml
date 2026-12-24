@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="iq.pharmacy.app.core.PlaceTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-24T16:41:26.550Z" hostname="runnervmdxvd2" time="0.005">
+  <properties/>
+  <testcase name="a point becomes a governorate and an area without internet" classname="iq.pharmacy.app.core.PlaceTest" time="0.002"/>
+  <testcase name="coordinates are written the way maps read them" classname="iq.pharmacy.app.core.PlaceTest" time="0.002"/>
+  <testcase name="the phone's own map names win over the nearest centre" classname="iq.pharmacy.app.core.PlaceTest" time="0.0"/>
+  <testcase name="distance is measured from the patient to the place" classname="iq.pharmacy.app.core.PlaceTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

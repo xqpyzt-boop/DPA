@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="iq.pharmacy.app.core.RulesTest" tests="11" skipped="0" failures="0" errors="0" timestamp="2026-12-24T16:41:26.558Z" hostname="runnervmdxvd2" time="0.028">
+  <properties/>
+  <testcase name="orders move forward one step at a time" classname="iq.pharmacy.app.core.RulesTest" time="0.0"/>
+  <testcase name="booked times and days off are not offered" classname="iq.pharmacy.app.core.RulesTest" time="0.0"/>
+  <testcase name="dispute limits warn at three and suspend at five" classname="iq.pharmacy.app.core.RulesTest" time="0.0"/>
+  <testcase name="free period counts down from ninety days" classname="iq.pharmacy.app.core.RulesTest" time="0.001"/>
+  <testcase name="everyday brand names find the medicine" classname="iq.pharmacy.app.core.RulesTest" time="0.02"/>
+  <testcase name="search forgives spelling differences" classname="iq.pharmacy.app.core.RulesTest" time="0.001"/>
+  <testcase name="codes have four digits and never repeat a used one" classname="iq.pharmacy.app.core.RulesTest" time="0.002"/>
+  <testcase name="search ranks an exact start above a guess" classname="iq.pharmacy.app.core.RulesTest" time="0.0"/>
+  <testcase name="dates times and counts read naturally in arabic" classname="iq.pharmacy.app.core.RulesTest" time="0.002"/>
+  <testcase name="today shows only times that have not passed" classname="iq.pharmacy.app.core.RulesTest" time="0.0"/>
+  <testcase name="iraqi phone numbers are accepted in every common spelling" classname="iq.pharmacy.app.core.RulesTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

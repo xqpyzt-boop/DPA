@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="iq.pharmacy.app.core.CareTest" tests="26" skipped="0" failures="0" errors="0" timestamp="2026-12-24T16:41:26.360Z" hostname="runnervmdxvd2" time="0.188">
+  <properties/>
+  <testcase name="a pharmacy without the medicine loses the prescription when the patient moves it" classname="iq.pharmacy.app.core.CareTest" time="0.005"/>
+  <testcase name="one owner may have a clinic and a pharmacy" classname="iq.pharmacy.app.core.CareTest" time="0.001"/>
+  <testcase name="suggestions follow the diagnosis and what this doctor writes" classname="iq.pharmacy.app.core.CareTest" time="0.072"/>
+  <testcase name="the patient moves only what was not dispensed" classname="iq.pharmacy.app.core.CareTest" time="0.006"/>
+  <testcase name="clearing the samples keeps what the patient added" classname="iq.pharmacy.app.core.CareTest" time="0.002"/>
+  <testcase name="a prescription sent to an example pharmacy can be brought to my pharmacy" classname="iq.pharmacy.app.core.CareTest" time="0.004"/>
+  <testcase name="an accepted order takes its boxes from the shelf" classname="iq.pharmacy.app.core.CareTest" time="0.001"/>
+  <testcase name="a new clinic can be booked on any day, even a holiday" classname="iq.pharmacy.app.core.CareTest" time="0.001"/>
+  <testcase name="the patient follows the doses" classname="iq.pharmacy.app.core.CareTest" time="0.004"/>
+  <testcase name="the doctor changes a dose the patient already has" classname="iq.pharmacy.app.core.CareTest" time="0.018"/>
+  <testcase name="registering the pharmacy again keeps the prescriptions my doctor sent to it" classname="iq.pharmacy.app.core.CareTest" time="0.005"/>
+  <testcase name="changing a dose leaves the undispensed rest where it is" classname="iq.pharmacy.app.core.CareTest" time="0.003"/>
+  <testcase name="pharmacies are ordered by what they have, not by who owns them" classname="iq.pharmacy.app.core.CareTest" time="0.002"/>
+  <testcase name="an expired or finished medicine is not offered to patients" classname="iq.pharmacy.app.core.CareTest" time="0.002"/>
+  <testcase name="the pharmacy never receives the diagnosis or the advice" classname="iq.pharmacy.app.core.CareTest" time="0.023"/>
+  <testcase name="what the doctor wrote before for the same diagnosis comes first" classname="iq.pharmacy.app.core.CareTest" time="0.01"/>
+  <testcase name="the doctor replaces a medicine, and only the new one goes to the pharmacy" classname="iq.pharmacy.app.core.CareTest" time="0.003"/>
+  <testcase name="the doctor may change the prescription until it is dispensed" classname="iq.pharmacy.app.core.CareTest" time="0.001"/>
+  <testcase name="the doctor is warned about a known allergy" classname="iq.pharmacy.app.core.CareTest" time="0.002"/>
+  <testcase name="boxes are counted from the dose and the pack" classname="iq.pharmacy.app.core.CareTest" time="0.001"/>
+  <testcase name="every prescribed dose is counted, whenever the treatment starts" classname="iq.pharmacy.app.core.CareTest" time="0.001"/>
+  <testcase name="a visit needs a diagnosis, and medicines need a pharmacy" classname="iq.pharmacy.app.core.CareTest" time="0.001"/>
+  <testcase name="a dose reminder arrives on time and never late" classname="iq.pharmacy.app.core.CareTest" time="0.004"/>
+  <testcase name="the prescription reaches the pharmacy, then the medicines reach the patient" classname="iq.pharmacy.app.core.CareTest" time="0.002"/>
+  <testcase name="a missed dose is never offered as the next one" classname="iq.pharmacy.app.core.CareTest" time="0.0"/>
+  <testcase name="a pack is good until the last day of its month" classname="iq.pharmacy.app.core.CareTest" time="0.002"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

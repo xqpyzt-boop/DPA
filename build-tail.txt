@@ -1,0 +1,85 @@
+
+Welcome to Gradle 8.14.3!
+
+Here are the highlights of this release:
+ - Java 24 support
+ - GraalVM Native Image toolchain selection
+ - Enhancements to test reporting
+ - Build Authoring improvements
+
+For more details see https://docs.gradle.org/8.14.3/release-notes.html
+
+Starting a Gradle Daemon (subsequent builds will be faster)
+> Task :app:buildKotlinToolingMetadata
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preTrialBuild UP-TO-DATE
+> Task :app:generateTrialBuildConfig
+> Task :app:checkTrialAarMetadata
+> Task :app:processTrialNavigationResources
+> Task :app:compileTrialNavigationResources
+> Task :app:fetchTrialFonts
+> Task :app:generateTrialResValues
+> Task :app:mapTrialSourceSetPaths
+> Task :app:generateTrialResources
+> Task :app:packageTrialResources
+> Task :app:mergeTrialResources
+> Task :app:createTrialCompatibleScreenManifests
+> Task :app:extractDeepLinksTrial
+> Task :app:parseTrialLocalResources
+> Task :app:processTrialMainManifest
+> Task :app:processTrialManifest
+> Task :app:preTrialUnitTestBuild UP-TO-DATE
+> Task :app:javaPreCompileTrial
+> Task :app:processTrialManifestForPackage
+> Task :app:javaPreCompileTrialUnitTest FROM-CACHE
+> Task :app:mergeTrialJniLibFolders
+> Task :app:mergeTrialNativeLibs
+> Task :app:processTrialResources
+> Task :app:checkTrialDuplicateClasses
+
+> Task :app:stripTrialDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so. Run with --info option to learn more.
+
+> Task :app:mergeTrialArtProfile
+> Task :app:extractTrialNativeSymbolTables
+> Task :app:extractProguardFiles
+> Task :app:mergeTrialNativeDebugMetadata NO-SOURCE
+> Task :app:mergeTrialStartupProfile
+> Task :app:mergeTrialShaders
+> Task :app:compileTrialShaders NO-SOURCE
+> Task :app:generateTrialAssets UP-TO-DATE
+> Task :app:mergeTrialAssets
+> Task :app:compressTrialAssets
+> Task :app:extractTrialVersionControlInfo
+> Task :app:collectTrialDependencies
+> Task :app:sdkTrialDependencyData
+> Task :app:validateSigningTrial
+> Task :app:writeTrialAppMetadata
+> Task :app:writeTrialSigningConfigVersions
+> Task :app:compileTrialKotlin
+> Task :app:compileTrialJavaWithJavac
+> Task :app:processTrialJavaRes
+> Task :app:bundleTrialClassesToRuntimeJar
+> Task :app:bundleTrialClassesToCompileJar
+> Task :app:mergeTrialGeneratedProguardFiles
+> Task :app:expandTrialArtProfileWildcards
+> Task :app:mergeTrialJavaResource
+> Task :app:compileTrialUnitTestKotlin
+> Task :app:generateTrialLintVitalReportModel
+> Task :app:compileTrialUnitTestJavaWithJavac NO-SOURCE
+> Task :app:processTrialUnitTestJavaRes
+> Task :app:testTrialUnitTest
+> Task :app:minifyTrialWithR8
+> Task :app:lintVitalAnalyzeTrial
+> Task :app:lintVitalReportTrial
+> Task :app:lintVitalTrial
+> Task :app:compileTrialArtProfile
+> Task :app:convertShrunkResourcesToBinaryTrial
+> Task :app:optimizeTrialResources
+> Task :app:packageTrial
+> Task :app:createTrialApkListingFileRedirect
+> Task :app:assembleTrial
+
+BUILD SUCCESSFUL in 3m 43s
+58 actionable tasks: 57 executed, 1 from cache

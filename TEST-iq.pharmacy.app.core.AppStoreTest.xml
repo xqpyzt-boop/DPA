@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="iq.pharmacy.app.core.AppStoreTest" tests="19" skipped="0" failures="0" errors="0" timestamp="2026-12-24T16:41:25.556Z" hostname="runnervmdxvd2" time="0.797">
+  <properties/>
+  <testcase name="rejected orders do not use the pharmacy balance" classname="iq.pharmacy.app.core.AppStoreTest" time="0.144"/>
+  <testcase name="an order is priced delivered and rated" classname="iq.pharmacy.app.core.AppStoreTest" time="0.008"/>
+  <testcase name="reminders are planned for confirmed visits only" classname="iq.pharmacy.app.core.AppStoreTest" time="0.022"/>
+  <testcase name="antibiotics need a prescription" classname="iq.pharmacy.app.core.AppStoreTest" time="0.001"/>
+  <testcase name="five disputes hide the clinic from search" classname="iq.pharmacy.app.core.AppStoreTest" time="0.026"/>
+  <testcase name="one patient rates the same doctor once" classname="iq.pharmacy.app.core.AppStoreTest" time="0.005"/>
+  <testcase name="every pharmacy quotes its own price" classname="iq.pharmacy.app.core.AppStoreTest" time="0.007"/>
+  <testcase name="a reminder checks the booking again when it arrives" classname="iq.pharmacy.app.core.AppStoreTest" time="0.007"/>
+  <testcase name="a clinic that ignores the code is asked about too" classname="iq.pharmacy.app.core.AppStoreTest" time="0.001"/>
+  <testcase name="the code works on the day of the visit only" classname="iq.pharmacy.app.core.AppStoreTest" time="0.005"/>
+  <testcase name="a taken time cannot be booked twice" classname="iq.pharmacy.app.core.AppStoreTest" time="0.003"/>
+  <testcase name="denying a real visit is recorded as a dispute once" classname="iq.pharmacy.app.core.AppStoreTest" time="0.002"/>
+  <testcase name="the cart belongs to one pharmacy" classname="iq.pharmacy.app.core.AppStoreTest" time="0.001"/>
+  <testcase name="offers expire" classname="iq.pharmacy.app.core.AppStoreTest" time="0.004"/>
+  <testcase name="my pharmacy sells what it adds and quotes prescriptions" classname="iq.pharmacy.app.core.AppStoreTest" time="0.013"/>
+  <testcase name="passwords are stored as a fingerprint" classname="iq.pharmacy.app.core.AppStoreTest" time="0.53"/>
+  <testcase name="comparing prices is worth it" classname="iq.pharmacy.app.core.AppStoreTest" time="0.005"/>
+  <testcase name="samples disappear in one tap and deleting the account leaves nothing" classname="iq.pharmacy.app.core.AppStoreTest" time="0.002"/>
+  <testcase name="the whole visit works on one phone" classname="iq.pharmacy.app.core.AppStoreTest" time="0.002"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
