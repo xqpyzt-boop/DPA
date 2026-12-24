@@ -121,6 +121,14 @@ class Phone:
         adb("shell", "input", "keyevent", "4")
         time.sleep(0.8)
 
+    def home(self):
+        """يرجع إلى رئيسية المراجع من أي صفحة."""
+        for _ in range(8):
+            if self.find("أطباء"):
+                return
+            self.back()
+        raise AssertionError("لم نصل إلى الصفحة الرئيسية")
+
     def shot(self, name):
         self.count += 1
         image = adb("exec-out", "screencap", "-p", binary=True)
@@ -159,7 +167,7 @@ def emergency(phone):
     top = adb("shell", "dumpsys", "activity", "activities")
     if not re.search(r"(ResumedActivity|topResumedActivity).*dialer", top, re.IGNORECASE):
         raise AssertionError("لم تفتح لوحة الاتصال")
-    adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/iq.pharmacy.app.MainActivity")
+    open_app()
     phone.wait("اتصل بالطوارئ 911")
     phone.back()
 
@@ -189,8 +197,32 @@ def order(phone):
     phone.wait("كيف كانت الخدمة؟")
     phone.tap("تقييم 5 من 5")
     phone.shot("order")
-    while not phone.find("اطلب بالوصفة"):
-        phone.back()
+    phone.home()
+
+
+def prescription(phone):
+    """صورة من المعرض، ثم مقارنة عروض الأسعار. والكاميرا تفتح ولا يتوقف التطبيق."""
+    adb("push", str(sorted(OUT.glob("*.png"))[0]), "/sdcard/Pictures/prescription.png")
+    adb("shell", "content", "call", "--uri", "content://media", "--method", "scan_volume", "--arg", "external_primary", check=False)
+    phone.tap("اطلب بالوصفة")
+    phone.tap("التقط صورة")
+    time.sleep(3)
+    top = adb("shell", "dumpsys", "activity", "activities")
+    if not re.search(r"(ResumedActivity|topResumedActivity).*camera", top, re.IGNORECASE):
+        raise AssertionError("لم تفتح الكاميرا")
+    open_app()
+    phone.wait("من المعرض")
+    phone.tap("من المعرض")
+    phone.tap("Photo taken", exact=False)
+    phone.wait("تغيير الصورة")
+    phone.shot("prescription")
+    phone.tap("أرسل إلى الصيدليات القريبة")
+    phone.wait("عروض الأسعار")
+    phone.scroll()
+    phone.shot("quotes")
+    phone.tap_below("اختر هذه الصيدلية")
+    phone.wait("انقله إلى المرحلة التالية")
+    phone.home()
 
 
 def book(phone):
@@ -208,8 +240,7 @@ def book(phone):
     phone.tap("تأكيد الحجز")
     phone.wait("تفاصيل الحجز")
     phone.shot("booked")
-    while not phone.find("اطلب بالوصفة"):
-        phone.back()
+    phone.home()
 
 
 def tabs(phone):
@@ -228,8 +259,15 @@ def tabs(phone):
     phone.tap("حسابي")
     phone.wait("العناوين المحفوظة")
     phone.shot("account")
+    phone.tap_below("تذكير المواعيد")
+    phone.tap("Allow")
     phone.tap_below("داكن")
     phone.shot("account-dark")
+    phone.tap("العروض")
+    phone.tap("خصم على الفيتامينات والمكملات")
+    phone.wait("الأدوية المتوفرة")
+    phone.shot("pharmacy-dark")
+    phone.back()
     phone.tap("الرئيسية")
     phone.wait("اطلب بالوصفة")
     phone.shot("home-dark")
@@ -329,10 +367,35 @@ def pharmacy(phone):
     phone.back()
 
 
-def restart():
-    adb("shell", "am", "force-stop", PACKAGE)
+def sign_in_and_delete(phone):
+    """الخروج ثم الدخول بالرقم نفسه، ثم حذف كل شيء من الهاتف."""
+    phone.tap("حسابي")
+    phone.tap_below("تسجيل الخروج")
+    phone.tap_below("تسجيل الدخول")
+    phone.fill("رقم الهاتف", "07701234567")
+    phone.tap("أرسل رمز التحقق")
+    phone.wait("اكتب الرمز المرسل إلى الرقم")
+    phone.type("1234")
+    phone.wait("بأي حساب تدخل؟")
+    phone.shot("choose-account")
+    phone.tap("Ahmed Kareem")
+    phone.wait("اطلب بالوصفة")
+    phone.tap("حسابي")
+    phone.tap_below("حذف الحساب")
+    phone.wait("حذف الحساب؟")
+    phone.shot("delete-account")
+    phone.tap("احذف كل شيء")
+    phone.wait("صحتك كلها في تطبيق واحد")
+
+
+def open_app():
     adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/iq.pharmacy.app.MainActivity")
     time.sleep(1)
+
+
+def restart():
+    adb("shell", "am", "force-stop", PACKAGE)
+    open_app()
 
 
 def reopen(phone):
@@ -343,7 +406,9 @@ def reopen(phone):
     phone.wait("أزيثرومايسين 500 ملغم")
 
 
-SCENARIOS = [sign_up, emergency, order, book, tabs, doctor, both_sides, pharmacy, reopen]
+SCENARIOS = [
+    sign_up, emergency, order, prescription, book, tabs, doctor, both_sides, pharmacy, reopen, sign_in_and_delete,
+]
 
 
 def main():
@@ -351,7 +416,7 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     adb("install", "-r", apk)
     adb("logcat", "-c", check=False)
-    adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/iq.pharmacy.app.MainActivity")
+    open_app()
     phone = Phone()
     problems = []
     for scenario in SCENARIOS:

@@ -68,8 +68,10 @@ object DemoCatalog {
     private fun stock(seed: Int): List<StockItem> = medicines.mapIndexedNotNull { index, medicine ->
         val mix = (index * 7 + seed * 5) % 11
         if (mix == 3) return@mapIndexedNotNull null
-        val percent = 90 + mix * 2
-        val price = (suggestedPrice(medicine.id) * percent / 100 + 125) / 250 * 250
+        val base = suggestedPrice(medicine.id)
+        val step = maxOf(250, base * 6 / 100 / 250 * 250)
+        // الصيدليات الأربع تأخذ أربع درجات مختلفة، فتظهر فائدة المقارنة
+        val price = base + ((index + seed) % 4 - 1) * step
         StockItem(medicine.id, price, available = mix != 8)
     }
 

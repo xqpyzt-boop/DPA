@@ -2,6 +2,7 @@ package iq.pharmacy.app
 
 import android.app.Application
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -33,6 +34,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // بعض الهواتف تقلب ألوان التطبيقات تلقائياً، وللتطبيق وضعه الداكن الخاص
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.decorView.isForceDarkAllowed = false
         val container = (application as PharmacyApplication).container
         setContent {
             val state by container.store.state.collectAsStateWithLifecycle()

@@ -2,9 +2,11 @@ package iq.pharmacy.app.core
 
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.Locale
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 
+/** أرقام الهاتف العراقية، بكل الصيغ التي يكتبها الناس. */
 object Phone {
     /** يعيد الرقم بصيغة 07XXXXXXXXX، أو null إذا لم يكن رقم هاتف عراقي. */
     fun normalize(input: String): String? {
@@ -16,6 +18,7 @@ object Phone {
     }
 }
 
+/** يفحص شكل الإيميل فقط. التأكد من أنه يخص صاحبه يحتاج إلى خادم يرسل رسالة. */
 object Email {
     private val pattern = Regex("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")
 
@@ -43,7 +46,7 @@ object Passwords {
             .generateSecret(PBEKeySpec(password.toCharArray(), salt, ROUNDS, 256))
             .encoded
 
-    private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
+    private fun ByteArray.toHex(): String = joinToString("") { String.format(Locale.US, "%02x", it) }
 
     private fun String.fromHex(): ByteArray = chunked(2).map { it.toInt(16).toByte() }.toByteArray()
 }

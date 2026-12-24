@@ -148,9 +148,12 @@ fun SlotPicker(
     taken: (Long) -> Set<Int>,
     day: Long?,
     minute: Int?,
+    firstDay: Long = now.day,
     onPick: (Long, Int?) -> Unit,
 ) {
-    val days = remember(schedule, now.day, now.minute) { BookingRules.bookableDays(schedule, now) }
+    val days = remember(schedule, now.day, now.minute, firstDay) {
+        BookingRules.bookableDays(schedule, now).filter { it >= firstDay }
+    }
     if (days.isEmpty()) {
         NoteBox("لا توجد مواعيد متاحة حالياً.", icon = AppIcons.Calendar, tone = Tone.WARN)
         return

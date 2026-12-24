@@ -55,7 +55,7 @@ fun OffersTab(state: AppState) {
             item { EmptyState(AppIcons.Tag, "لا عروض في هذا القسم الآن", "جرّب قسماً آخر.") }
         }
         offers.forEach { offer ->
-            item(key = offer.id) { OfferCard(offer) { router.go(Routes.profileOf(offer.providerId)) } }
+            item(key = offer.id) { OfferCard(offer, onClick = { router.go(Routes.profileOf(offer.providerId)) }) }
         }
     }
 }

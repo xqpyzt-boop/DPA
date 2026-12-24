@@ -54,21 +54,22 @@ runs:
         enable-hw-keyboard: true
         script: python3 scripts/try_app.py app/build/outputs/apk/trial/app-trial.apk
 
-    - name: Publish the report
-      if: ${{ !cancelled() && github.event_name == 'pull_request' }}
-      shell: bash
-      run: bash scripts/publish_report.sh
-      env:
-        GITHUB_TOKEN: ${{ github.token }}
-
     - name: Publish the APK
       if: github.event_name == 'push' && github.ref == 'refs/heads/main'
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
       run: |
-        mv app/build/outputs/apk/trial/app-trial.apk Pharmacy-trial.apk
-        gh release create "trial-$GITHUB_RUN_NUMBER" Pharmacy-trial.apk \
+        mkdir -p report
+        cp app/build/outputs/apk/trial/app-trial.apk report/Pharmacy-trial.apk
+        gh release create "trial-$GITHUB_RUN_NUMBER" report/Pharmacy-trial.apk \
           --target "$GITHUB_SHA" \
           --title "Pharmacy التجريبية $GITHUB_RUN_NUMBER" \
           --notes-file docs/release-notes.md
+
+    - name: Publish the report
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: bash scripts/publish_report.sh
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
