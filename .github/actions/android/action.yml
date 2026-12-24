@@ -1,0 +1,74 @@
+name: بناء تطبيق أندرويد وتجربته
+description: >-
+  عند طلب الدمج: اختبار وبناء، ثم تشغيل التطبيق على هاتف افتراضي وتصوير شاشاته.
+  عند الدمج في main: بناء، ثم نشر ملف APK في صفحة Releases.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+      with:
+        distribution: temurin
+        java-version: 17
+        cache: gradle
+
+    - name: Install Gradle
+      shell: bash
+      run: |
+        props=gradle/wrapper/gradle-wrapper.properties
+        version=$(sed -n 's/^distributionUrl=.*gradle-\(.*\)-bin.zip$/\1/p' "$props")
+        sum=$(sed -n 's/^distributionSha256Sum=//p' "$props")
+        curl -fsSL --retry 3 -o "$RUNNER_TEMP/gradle.zip" "https://services.gradle.org/distributions/gradle-$version-bin.zip"
+        echo "$sum  $RUNNER_TEMP/gradle.zip" | sha256sum --check
+        unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+        echo "$RUNNER_TEMP/gradle-$version/bin" >> "$GITHUB_PATH"
+
+    # المفتاح التجريبي يُنشأ مرة واحدة ويُحفظ هنا، حتى تُثبَّت كل نسخة جديدة فوق القديمة.
+    # لا يُرفع إلى المستودع، ولا يصلح للنشر في المتجر.
+    - name: Restore the trial signing key
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.android/debug.keystore
+        key: trial-signing-key-v1
+
+    - name: Test and build
+      shell: bash
+      run: |
+        gradle testTrialUnitTest assembleTrial -PbuildNumber="$GITHUB_RUN_NUMBER" --console=plain 2>&1 | tee build.log
+
+    - name: Allow the emulator to use KVM
+      if: github.event_name == 'pull_request'
+      shell: bash
+      run: |
+        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+        sudo udevadm control --reload-rules
+        sudo udevadm trigger --name-match=kvm
+
+    - name: Try the app on an emulator
+      if: github.event_name == 'pull_request'
+      uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+      with:
+        api-level: 34
+        arch: x86_64
+        profile: pixel_6
+        enable-hw-keyboard: true
+        script: python3 scripts/try_app.py app/build/outputs/apk/trial/app-trial.apk
+
+    - name: Publish the report
+      if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+      shell: bash
+      run: bash scripts/publish_report.sh
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+
+    - name: Publish the APK
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        mv app/build/outputs/apk/trial/app-trial.apk Pharmacy-trial.apk
+        gh release create "trial-$GITHUB_RUN_NUMBER" Pharmacy-trial.apk \
+          --target "$GITHUB_SHA" \
+          --title "Pharmacy التجريبية $GITHUB_RUN_NUMBER" \
+          --notes-file docs/release-notes.md
