@@ -263,6 +263,9 @@ class CareTest {
         assertEquals("amlodipine", found("Hypertension", "am").first())
         assertTrue(found("التهاب اللوزتين البكتيري", "ام").first().startsWith("amox"))
         assertTrue(found("", "zzz").isEmpty())
+        // لا نقدّم المضاد الحيوي لما هو فيروسي غالباً، ويبقى الاسم متاحاً لمن يكتبه
+        assertTrue(MedicineSuggestions.find(state, clinicId, "التهاب القصبات", "ازي").none { it.related })
+        assertEquals("azithromycin", found("التهاب القصبات", "ازي").first())
 
         assertEquals(listOf("ارتفاع ضغط الدم"), Diagnoses.suggest("hyperten"))
         assertTrue("ارتفاع ضغط الدم" in Diagnoses.suggest("ضغط"))
