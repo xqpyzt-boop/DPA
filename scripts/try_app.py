@@ -277,7 +277,11 @@ def notifications(phone):
     """التذكير يصل والتطبيق مغلق، وموقع الطوارئ يبقى ظاهراً فوق لوحة الاتصال."""
     adb("shell", "input", "keyevent", "3")
     time.sleep(1)
-    adb("shell", "am", "kill", PACKAGE)
+    # إغلاق كما يفعل أندرويد عند نقص الذاكرة. أما am kill فيعدّه WorkManager إيقافاً من المستخدم ويعيد الجدولة
+    adb("shell", f"su 0 kill -9 $(pidof {PACKAGE})")
+    time.sleep(1)
+    if adb("shell", "pidof", PACKAGE, check=False).strip():
+        raise AssertionError("التطبيق ما زال يعمل")
     # يشغّل كل مهام WorkManager الآن بدل انتظار موعدها. أرقامها تبدأ من صفر، ولها مساحة خاصة منذ أندرويد 14
     run = f"cmd jobscheduler run -f -n androidx.work.systemjobscheduler {PACKAGE}"
     output = adb("shell", f"for i in $(seq 0 99); do {run} $i; done", check=False)
@@ -490,7 +494,10 @@ def main():
         try:
             scenario(phone)
         except Exception as error:  # noqa: BLE001 - أي خطأ يعني فشل التجربة
-            problems.append(f"{scenario.__name__}: {error}")
+            wanted = ["WM-WorkerWrapper:I", "WM-ForceStopRunnable:D", "WM-SystemJobService:D", "*:W"]
+            log = adb("logcat", "-d", "-v", "brief", *wanted, check=False).splitlines()
+            related = [line for line in log if "WM-" in line or PACKAGE in line or "AndroidRuntime" in line]
+            problems.append(f"{scenario.__name__}: {error}\n" + "\n".join(related[-25:]))
             phone.shot(f"failed-{scenario.__name__}")
             restart()
     crashes = adb("logcat", "-d", "-b", "crash", check=False)
