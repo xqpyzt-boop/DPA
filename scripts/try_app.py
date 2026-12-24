@@ -150,6 +150,7 @@ def sign_up(phone):
     phone.scroll()
     phone.shot("home-lower")
     phone.scroll(up=True)
+    phone.scroll(up=True)
 
 
 def emergency(phone):
@@ -277,13 +278,12 @@ def notifications(phone):
     adb("shell", "input", "keyevent", "3")
     time.sleep(1)
     adb("shell", "am", "kill", PACKAGE)
-    jobs = re.findall(r"JOB (?:(\S+):|#)u\d+a\d+/(\d+): \S+ ([\w.]+)/", adb("shell", "dumpsys", "jobscheduler"))
-    reminders = {(space, number) for space, number, package in jobs if package == PACKAGE}
-    if not reminders:
-        raise AssertionError("لا يوجد تذكير مجدول")
-    # يشغّل التذكير الآن بدل انتظار موعده
-    for space, number in reminders:
-        adb("shell", "cmd", "jobscheduler", "run", "-f", *(["-n", space] if space else []), PACKAGE, number)
+    # يشغّل كل مهام WorkManager الآن بدل انتظار موعدها. أرقامها تبدأ من صفر، ولها مساحة خاصة منذ أندرويد 14
+    run = f"cmd jobscheduler run -f -n androidx.work.systemjobscheduler {PACKAGE}"
+    output = adb("shell", f"for i in $(seq 0 99); do {run} $i; done", check=False)
+    if "Running job" not in output:
+        jobs = adb("shell", "dumpsys", "jobscheduler", PACKAGE)
+        raise AssertionError(f"لا يوجد تذكير مجدول: {output[:200]}\n{jobs[:3000]}")
     time.sleep(4)
     adb("shell", "cmd", "statusbar", "expand-notifications")
     phone.wait("موعدك بعد ساعتين")
