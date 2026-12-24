@@ -87,6 +87,20 @@ class RulesTest {
     }
 
     @Test
+    fun `everyday brand names find the medicine`() {
+        fun first(query: String) = DemoCatalog.medicines
+            .mapNotNull { item -> item.searchScore(query)?.let { it to item.id } }
+            .minByOrNull { it.first }?.second
+        assertEquals("paracetamol", first("بنادول"))
+        assertEquals("paracetamol", first("panadol"))
+        assertEquals("ibuprofen", first("بروفين"))
+        assertEquals("metformin", first("كلوكوفاج"))
+        assertEquals("salbutamol", first("فنتولين"))
+        assertEquals("ors", first("محلول جفاف"))
+        assertNull(first("كرسي متحرك"))
+    }
+
+    @Test
     fun `search ranks an exact start above a guess`() {
         val exact = ArabicSearch.score("لوسارتان", "لوسارتان 50 ملغم")!!
         val guess = ArabicSearch.score("لوسرتان", "لوسارتان 50 ملغم")!!

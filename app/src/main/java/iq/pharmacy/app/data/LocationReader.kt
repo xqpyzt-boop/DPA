@@ -10,9 +10,11 @@ import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Bundle
 import android.os.Looper
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import java.io.IOException
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -49,12 +51,16 @@ class LocationReader(private val context: Context) {
         }
         if (allowed()) {
             providers().forEach { provider ->
-                manager?.getLastKnownLocation(provider)?.let { trySend(it) }
+                manager?.getLastKnownLocation(provider)?.takeIf { it.isRecent() }?.let { trySend(it) }
                 manager?.requestLocationUpdates(provider, 1_000L, 0f, listener, Looper.getMainLooper())
             }
         }
         awaitClose { manager?.removeUpdates(listener) }
     }
+
+    /** موقع قديم أخطر من عدم وجود موقع: قد يرسل الإسعاف إلى مكان غادره المتصل. */
+    private fun Location.isRecent(): Boolean =
+        SystemClock.elapsedRealtimeNanos() - elapsedRealtimeNanos < TimeUnit.MINUTES.toNanos(1)
 
     /** اسم الشارع أو المنطقة إن عرفته خدمة الخرائط في الهاتف، وإلا null. */
     @Suppress("DEPRECATION")

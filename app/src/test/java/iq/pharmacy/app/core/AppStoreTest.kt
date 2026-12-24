@@ -250,7 +250,12 @@ class AppStoreTest {
         store.registerPatient("أحمد")
         store.setAppearance(Appearance.DARK)
         assertTrue(state.hasSamples)
-        assertEquals("6072", state.nextBooking(today)!!.code)
+        // الأقرب موعداً يظهر أولاً، والجلسة التي تنتظر التأكيد تظهر بعده ولا تحجبه
+        assertEquals("4821", state.nextBooking(today)!!.code)
+        val session = state.sessionsToConfirm(today).single()
+        assertEquals("6072", session.code)
+        store.confirmSession(session.id)
+        assertTrue(state.sessionsToConfirm(today).isEmpty())
         store.clearSamples()
         assertFalse(state.hasSamples)
         assertNull(state.nextBooking(today))

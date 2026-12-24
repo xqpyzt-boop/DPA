@@ -36,6 +36,8 @@ data class Medicine(
     val form: String,
     val category: String,
     val needsPrescription: Boolean = false,
+    /** الأسماء التجارية المعروفة، بالعربية والإنجليزية. */
+    val brands: String = "",
 )
 
 @Serializable

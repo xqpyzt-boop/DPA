@@ -85,11 +85,16 @@ fun AppState.takenSlots(providerId: String, day: Long): Set<Int> {
 fun AppState.usedCodes(providerId: String): Set<String> =
     bookings.filter { it.providerId == providerId }.map { it.code }.toSet()
 
-/** الحجز الذي يظهر في الرئيسية: ما ينتظر تأكيد المراجع أولاً، ثم الأقرب موعداً. */
-fun AppState.nextBooking(today: Long): Booking? = bookings
+private fun AppState.upcoming(today: Long): List<Booking> = bookings
     .filter { it.byMe && it.isOpen && it.day >= today }
-    .sortedWith(compareBy({ it.status != BookingStatus.NEEDS_PATIENT }, { it.day }, { it.minute }))
-    .firstOrNull()
+    .sortedWith(compareBy({ it.day }, { it.minute }))
+
+/** أقرب موعد للمراجع. موعد اليوم يبقى ظاهراً حتى يُسجَّل حضوره أو ينتهي اليوم. */
+fun AppState.nextBooking(today: Long): Booking? = upcoming(today).firstOrNull()
+
+/** الجلسات التي حدّدها الطبيب وتنتظر تأكيد المراجع، ما عدا الموعد الأقرب لأنه ظاهر وحده. */
+fun AppState.sessionsToConfirm(today: Long): List<Booking> =
+    upcoming(today).drop(1).filter { it.status == BookingStatus.NEEDS_PATIENT }
 
 fun AppState.unreadNotices(forProvider: Boolean): Int = notices.count { it.forProvider == forProvider && !it.read }
 

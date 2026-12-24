@@ -26,6 +26,24 @@ object DemoCatalog {
         "عظام ومفاصل", "أنف وأذن وحنجرة", "جراحة عامة", "نفسية",
     )
 
+    private val brands = mapOf(
+        "paracetamol" to "بنادول Panadol، أدول Adol",
+        "ibuprofen" to "بروفين Brufen، أدفيل Advil",
+        "amoxicillin" to "أموكسيل Amoxil",
+        "azithromycin" to "زيثروماكس Zithromax",
+        "metformin" to "غلوكوفاج Glucophage",
+        "glargine" to "لانتوس Lantus",
+        "amlodipine" to "نورفاسك Norvasc",
+        "losartan" to "كوزار Cozaar",
+        "atorvastatin" to "ليبيتور Lipitor",
+        "salbutamol" to "فنتولين Ventolin",
+        "loratadine" to "كلاريتين Claritine",
+        "cetirizine" to "زيرتك Zyrtec",
+        "omeprazole" to "لوسك Losec",
+        "ors" to "محلول الجفاف ORS",
+        "vitaminc" to "ريدوكسون Redoxon",
+    )
+
     val medicines = listOf(
         Medicine("paracetamol", "باراسيتامول 500 ملغم", "Paracetamol 500 mg", "20 حبة", "مسكنات"),
         Medicine("ibuprofen", "إيبوبروفين 400 ملغم", "Ibuprofen 400 mg", "20 حبة", "مسكنات"),
@@ -51,7 +69,7 @@ object DemoCatalog {
         Medicine("tears", "قطرة مرطبة للعين", "Artificial tears", "10 مل", "العناية"),
         Medicine("sunscreen", "واقي شمس SPF 50", "Sunscreen SPF 50", "50 مل", "العناية"),
         Medicine("masks", "كمامات طبية", "Surgical masks", "50 قطعة", "العناية"),
-    )
+    ).map { it.copy(brands = brands[it.id].orEmpty()) }
 
     private val basePrices = mapOf(
         "paracetamol" to 1_500, "ibuprofen" to 2_500, "amoxicillin" to 5_000, "azithromycin" to 6_000,

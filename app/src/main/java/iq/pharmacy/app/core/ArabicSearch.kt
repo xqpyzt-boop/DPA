@@ -1,5 +1,8 @@
 package iq.pharmacy.app.core
 
+/** يبحث في الاسم التجاري أيضاً، فأغلب الناس يكتبون «بنادول» وليس «باراسيتامول». */
+fun Medicine.searchScore(query: String): Int? = ArabicSearch.score(query, nameAr, nameEn, brands, category)
+
 /** بحث يتحمّل اختلاف الكتابة العربية والأخطاء الإملائية الصغيرة. */
 object ArabicSearch {
     private val marks = Regex("[\\u064B-\\u0652\\u0670\\u0640]")
