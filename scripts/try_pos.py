@@ -3,11 +3,10 @@
 
 python3 scripts/try_pos.py الملف.html [مجلد اللقطات]
 """
-import base64
 import io
 import json
 import pathlib
-import re
+import subprocess
 import sys
 
 from playwright.sync_api import sync_playwright
@@ -200,8 +199,7 @@ def stock(till):
 
 def excel(till):
     page = till.page
-    source = (TESTS / "sample-xlsx.js").read_text(encoding="utf-8")
-    data = base64.b64decode(re.search(r"`([^`]+)`", source)[1])
+    data = subprocess.run(["node", TESTS / "sample-xlsx.js"], capture_output=True, check=True).stdout
     till.click("استيراد من Excel")
     page.set_input_files("#dialog input[type=file]", {"name": "drugs.xlsx", "mimeType": "", "buffer": data})
     page.wait_for_selector("#importForm")

@@ -20,6 +20,7 @@ import iq.pharmacy.app.core.Email
 import iq.pharmacy.app.core.Fmt
 import iq.pharmacy.app.core.Passwords
 import iq.pharmacy.app.core.Phone
+import iq.pharmacy.app.core.ProviderAccount
 import iq.pharmacy.app.ui.components.AppCard
 import iq.pharmacy.app.ui.components.AppScreen
 import iq.pharmacy.app.ui.components.AppTextField
@@ -182,36 +183,40 @@ fun LoginScreen(state: AppState) {
 
     val number = Phone.normalize(phone)
     val patient = state.profile?.takeIf { it.phone.isNotEmpty() && it.phone == number }
-    val provider = state.providerAccount?.takeIf { it.phone == number }
+    val providers = state.accounts.filter { it.phone == number }
 
     fun openPatient() {
         store.openPatientSide()
         router.restart(Routes.PATIENT)
     }
 
-    fun openProvider() {
-        store.openProviderSide()
+    fun openProvider(account: ProviderAccount) {
+        store.openAccount(account.id)
         router.restart(Routes.PROVIDER)
     }
 
     if (verifying && number != null) {
         CodeScreen(number, onBack = { verifying = false }) {
             when {
-                patient != null && provider != null -> {
+                providers.size + (if (patient == null) 0 else 1) > 1 -> {
                     verifying = false
                     choosing = true
                 }
-                provider != null -> openProvider()
-                else -> openPatient()
+                patient != null -> openPatient()
+                else -> providers.firstOrNull()?.let(::openProvider)
             }
         }
         return
     }
 
-    if (choosing && patient != null && provider != null) {
+    if (choosing) {
         AppScreen(title = "بأي حساب تدخل؟", onBack = { choosing = false }) {
-            item { AppCard(onClick = { openPatient() }) { TwoLines(patient.name, "حساب مراجع") } }
-            item { AppCard(onClick = { openProvider() }) { TwoLines(provider.displayName, "حساب ${provider.type.label}") } }
+            if (patient != null) item { AppCard(onClick = ::openPatient) { TwoLines(patient.name, "حساب مراجع") } }
+            providers.forEach { account ->
+                item(key = account.id) {
+                    AppCard(onClick = { openProvider(account) }) { TwoLines(account.displayName, "حساب ${account.type.label}") }
+                }
+            }
         }
         return
     }
@@ -226,7 +231,7 @@ fun LoginScreen(state: AppState) {
                     if (byPhone) {
                         error = when {
                             number == null -> PHONE_ERROR
-                            patient == null && provider == null -> "لا يوجد حساب بهذا الرقم على هذا الهاتف"
+                            patient == null && providers.isEmpty() -> "لا يوجد حساب بهذا الرقم على هذا الهاتف"
                             else -> null
                         }
                         if (error == null) verifying = true
