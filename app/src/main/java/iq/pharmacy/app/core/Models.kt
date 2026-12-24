@@ -99,6 +99,9 @@ data class Provider(
     val nightDuty: Boolean = false,
     val homeVisit: Boolean = false,
     val mine: Boolean = false,
+    /** موقع المكان كما حدده صاحبه بالـGPS، ومعه أقرب نقطة دالة. */
+    val point: GeoPoint? = null,
+    val landmark: String = "",
 )
 
 @Serializable
@@ -120,6 +123,7 @@ data class Address(
     val governorate: String,
     val area: String,
     val details: String,
+    val point: GeoPoint? = null,
 ) {
     val oneLine: String get() = listOf(governorate, area, details).filter { it.isNotBlank() }.joinToString(" · ")
 }
@@ -227,6 +231,8 @@ data class Order(
     val day: Long,
     val stars: Int = 0,
     val sample: Boolean = false,
+    /** باب الزبون على الخريطة، للمندوب. */
+    val point: GeoPoint? = null,
 ) {
     val subtotal: Int get() = lines.sumOf { it.price * it.quantity }
     val total: Int get() = subtotal + if (delivery) deliveryFee else 0
@@ -292,6 +298,8 @@ data class ProviderAccount(
     val deliveryFee: Int = 2_000,
     val nightDuty: Boolean = false,
     val disputes: Int = 0,
+    val point: GeoPoint? = null,
+    val landmark: String = "",
 ) {
     val displayName: String
         get() = when {
@@ -310,6 +318,10 @@ data class AppState(
     val otherAccounts: List<ProviderAccount> = emptyList(),
     val governorate: String = "بغداد",
     val area: String = "الكرادة",
+    /** موقع المراجع بالـGPS، أو null إذا اختاره يدوياً أو لم يحدده بعد. */
+    val point: GeoPoint? = null,
+    /** يتجدد الموقع بالـGPS عند فتح التطبيق، حتى يختار المراجع مكاناً آخر بيده. */
+    val autoLocation: Boolean = true,
     val appearance: Appearance = Appearance.SYSTEM,
     val remindersOn: Boolean = false,
     val cart: Cart = Cart(),

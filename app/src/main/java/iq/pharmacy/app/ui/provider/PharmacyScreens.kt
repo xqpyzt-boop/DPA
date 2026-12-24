@@ -47,6 +47,7 @@ import iq.pharmacy.app.ui.components.ExpirySheet
 import iq.pharmacy.app.ui.components.IconTile
 import iq.pharmacy.app.ui.components.LinkButton
 import iq.pharmacy.app.ui.components.LocalMessage
+import iq.pharmacy.app.ui.components.MapButton
 import iq.pharmacy.app.ui.components.MedicineCard
 import iq.pharmacy.app.ui.components.NoteBox
 import iq.pharmacy.app.ui.components.OptionsSheet
@@ -88,6 +89,7 @@ fun PharmacyHomeTab(state: AppState, account: ProviderAccount) {
     val today = LocalApp.current.store.now().day
     TabScreen {
         item { ProviderGreeting(state, account) }
+        placeReminder(account)
         item { FreePeriodCard(account) }
         item {
             StatRow(
@@ -208,6 +210,7 @@ fun PharmacyOrderScreen(state: AppState, orderId: String) {
             item { NoteBox("يُخصم الطلب من رصيدك عند قبوله فقط.") }
         }
         item { OrderBill(order) }
+        order.point?.let { door -> item { MapButton(door, order.customerName, "موقع الزبون في الخرائط") } }
         if (order.prescriptionImage != null) item { WholePhoto(order.prescriptionImage, "صورة الوصفة") }
     }
     if (rejecting) {

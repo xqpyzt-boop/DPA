@@ -29,19 +29,22 @@ import iq.pharmacy.app.core.Booking
 import iq.pharmacy.app.core.Diagnoses
 import iq.pharmacy.app.core.Fmt
 import iq.pharmacy.app.core.Food
+import iq.pharmacy.app.core.Given
 import iq.pharmacy.app.core.Medicine
 import iq.pharmacy.app.core.MedicineSuggestion
 import iq.pharmacy.app.core.MedicineSuggestions
 import iq.pharmacy.app.core.PrescribedMedicine
 import iq.pharmacy.app.core.ProviderAccount
+import iq.pharmacy.app.core.ScriptStatus
 import iq.pharmacy.app.core.Treatments
 import iq.pharmacy.app.core.Visit
 import iq.pharmacy.app.core.VisitDraft
-import iq.pharmacy.app.core.canEditVisit
+import iq.pharmacy.app.core.givenIn
 import iq.pharmacy.app.core.medicine
 import iq.pharmacy.app.core.pharmaciesFor
 import iq.pharmacy.app.core.provider
 import iq.pharmacy.app.core.scriptsOf
+import iq.pharmacy.app.core.visitOf
 import iq.pharmacy.app.ui.components.AppCard
 import iq.pharmacy.app.ui.components.AppScreen
 import iq.pharmacy.app.ui.components.AppTextField
@@ -59,7 +62,6 @@ import iq.pharmacy.app.ui.components.NoteBox
 import iq.pharmacy.app.ui.components.PickerField
 import iq.pharmacy.app.ui.components.PrimaryButton
 import iq.pharmacy.app.ui.components.QuantityStepper
-import iq.pharmacy.app.ui.components.RoundIconButton
 import iq.pharmacy.app.ui.components.SecondaryButton
 import iq.pharmacy.app.ui.components.SectionTitle
 import iq.pharmacy.app.ui.components.TabScreen
@@ -111,6 +113,8 @@ fun VisitEditorScreen(state: AppState, bookingId: String) {
     var advice by rememberSaveable { mutableStateOf(draft.advice) }
     var deleting by remember { mutableStateOf(false) }
     val pharmacy = state.provider(draft.pharmacyId)
+    // ما استلمه المراجع: تغييره يصل إليه مباشرة، ولا يعود إلى الصيدلية
+    val given = state.visitOf(bookingId)?.let { state.givenIn(it.id) }.orEmpty().map { it.id }.toSet()
     val before = state.visits.filter { it.doctorId == booking.providerId && it.patientName == booking.patientName && it.bookingId != booking.id }
 
     fun writeDiagnosis(text: String) {
@@ -130,18 +134,24 @@ fun VisitEditorScreen(state: AppState, bookingId: String) {
         bottom = {
             missingIn(draft)?.let { Text(it, style = AppType.small, color = colors.warn) }
             PrimaryButton(
-                if (pharmacy == null || draft.medicines.isEmpty()) "حفظ المراجعة" else "حفظ وإرسال الوصفة",
+                when {
+                    given.isNotEmpty() -> "حفظ التعديل"
+                    draft.medicines.isEmpty() || pharmacy == null -> "حفظ المراجعة"
+                    else -> "حفظ وإرسال الوصفة"
+                },
                 {
+                    val sentBefore = state.scripts.filter { it.status == ScriptStatus.SENT }
                     val id = store.finishVisit(bookingId)
                     if (id == null) {
-                        message("بدأت الصيدلية بصرف الوصفة، فلا يمكن تعديلها")
+                        message("اختر الصيدلية التي تصرف العلاج")
                     } else {
+                        val sent = store.state.value.scriptsOf(id).firstOrNull { it.status == ScriptStatus.SENT && it !in sentBefore }
                         router.replace(Routes.record(id))
                         message(
                             when {
-                                draft.medicines.isEmpty() -> "حُفظت المراجعة"
-                                pharmacy?.mine == true -> "وصلت الوصفة إلى ${pharmacy.name}"
-                                else -> "أُرسلت إلى ${pharmacy?.name.orEmpty()}، وهي صيدلية مثال"
+                                sent == null -> if (given.isEmpty()) "حُفظت المراجعة" else "حُفظ التعديل، ووصل إلى المراجع"
+                                state.isMine(sent.pharmacyId) -> "وصلت الوصفة إلى ${sent.pharmacyName}"
+                                else -> "أُرسلت إلى ${sent.pharmacyName}، وهي صيدلية مثال"
                             },
                         )
                     }
@@ -161,14 +171,19 @@ fun VisitEditorScreen(state: AppState, bookingId: String) {
             }
         }
         item { SectionTitle("الوصفة") }
+        if (given.isNotEmpty()) {
+            item {
+                NoteBox("استلم المراجع علاجه. تغيير الجرعة أو الإيقاف يصل إليه عند الحفظ، والعلاج الجديد وحده يذهب إلى الصيدلية.")
+            }
+        }
         draft.medicines.forEach { medicine ->
             item(key = medicine.id) {
                 AppCard(padding = 14.dp, spacing = 8.dp) {
-                    MedicineLine(medicine)
+                    MedicineLine(if (medicine.id in given) medicine.copy(given = Given.YES) else medicine)
                     DividerLine()
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        LinkButton("تعديل", { router.go(Routes.visitMedicine(bookingId, medicine.id)) })
-                        LinkButton("حذف", { store.removeMedicine(bookingId, medicine.id) }, color = colors.danger)
+                        LinkButton(if (medicine.id in given) "تغيير الجرعة أو الدواء" else "تعديل", { router.go(Routes.visitMedicine(bookingId, medicine.id)) })
+                        LinkButton(if (medicine.id in given) "إيقاف" else "حذف", { store.removeMedicine(bookingId, medicine.id) }, color = colors.danger)
                     }
                 }
             }
@@ -179,7 +194,7 @@ fun VisitEditorScreen(state: AppState, bookingId: String) {
                 Modifier.fillMaxWidth(), icon = AppIcons.Plus,
             )
         }
-        if (draft.medicines.isNotEmpty()) {
+        if (draft.medicines.any { it.id !in given }) {
             item {
                 PickerField(
                     "الصيدلية التي تصرف الوصفة", pharmacy?.name.orEmpty(), { router.go(Routes.visitPharmacy(bookingId)) },
@@ -256,6 +271,7 @@ fun MedicineEditorScreen(state: AppState, bookingId: String, lineId: String) {
     val draft = rememberLast(state.drafts.firstOrNull { it.bookingId == bookingId }) ?: return MissingScreen()
     val booking = state.bookings.firstOrNull { it.id == bookingId } ?: return MissingScreen()
     val old = draft.medicines.firstOrNull { it.id == lineId }
+    val given = state.visitOf(bookingId)?.let { visit -> state.givenIn(visit.id).any { it.id == lineId } } == true
     var query by rememberSaveable { mutableStateOf("") }
     var medicineId by rememberSaveable { mutableStateOf(old?.medicineId.orEmpty()) }
     var name by rememberSaveable { mutableStateOf(old?.name.orEmpty()) }
@@ -328,6 +344,7 @@ fun MedicineEditorScreen(state: AppState, bookingId: String, lineId: String) {
                     dose = ""
                 }
             }
+            if (given) item { Hint("المراجع يأخذ هذا العلاج الآن. إذا غيّرت الجرعة أو المواعيد أو المدة، تُحسب المدة من اليوم.") }
             val conflict = Allergies.conflict(booking.allergies, medicine ?: Medicine("", name, "", "", ""))
             if (conflict != null) {
                 item {
@@ -519,14 +536,19 @@ fun RecordScreen(state: AppState, visitId: String) {
     AppScreen(
         title = "مراجعة ${visit.patientName}",
         onBack = router::back,
-        action = {
-            if (state.canEditVisit(visit.id) && state.bookings.any { it.id == visit.bookingId }) {
-                RoundIconButton(
-                    AppIcons.Edit, "تعديل المراجعة",
+        bottom = if (state.bookings.none { it.id == visit.bookingId }) {
+            null
+        } else {
+            {
+                PrimaryButton(
+                    "تعديل التشخيص أو العلاج",
                     {
                         store.openDraft(visit.bookingId)
                         router.go(Routes.visitEditor(visit.bookingId))
                     },
+                    Modifier.fillMaxWidth(),
+                    icon = AppIcons.Edit,
+                    large = true,
                 )
             }
         },
@@ -540,16 +562,5 @@ fun RecordScreen(state: AppState, visitId: String) {
             }
         }
         visitDetails(visit, scripts, today) { TryDispense(state, it) }
-        if (scripts.isNotEmpty()) {
-            item {
-                Hint(
-                    if (state.canEditVisit(visit.id)) {
-                        "تستطيع تعديل المراجعة ما دام لم يُصرف منها شيء."
-                    } else {
-                        "صُرف من هذه الوصفة، فلم تعد المراجعة قابلة للتعديل."
-                    },
-                )
-            }
-        }
     }
 }
