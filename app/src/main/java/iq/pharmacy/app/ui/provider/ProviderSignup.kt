@@ -35,6 +35,7 @@ import iq.pharmacy.app.core.AppState
 import iq.pharmacy.app.core.BillingRules
 import iq.pharmacy.app.core.DemoCatalog
 import iq.pharmacy.app.core.Fmt
+import iq.pharmacy.app.core.GeoPoint
 import iq.pharmacy.app.core.Mode
 import iq.pharmacy.app.core.Phone
 import iq.pharmacy.app.core.ProviderAccount
@@ -56,6 +57,7 @@ import iq.pharmacy.app.ui.components.SecondaryButton
 import iq.pharmacy.app.ui.components.Tone
 import iq.pharmacy.app.ui.components.WholePhoto
 import iq.pharmacy.app.ui.components.icon
+import iq.pharmacy.app.ui.components.placeFields
 import iq.pharmacy.app.ui.components.rememberPhotoPicker
 import iq.pharmacy.app.ui.icons.AppIcons
 import iq.pharmacy.app.ui.navigation.LocalApp
@@ -84,6 +86,9 @@ fun ProviderSignupScreen(state: AppState) {
     var specialty by rememberSaveable { mutableStateOf("") }
     var governorate by rememberSaveable { mutableStateOf(state.governorate) }
     var area by rememberSaveable { mutableStateOf(state.area) }
+    var landmark by rememberSaveable { mutableStateOf("") }
+    var point by rememberSaveable { mutableStateOf("") }
+    var metres by rememberSaveable { mutableIntStateOf(0) }
     var phone by rememberSaveable { mutableStateOf(state.profile?.phone.orEmpty()) }
     var photo by rememberSaveable { mutableStateOf<String?>(null) }
     var checked by rememberSaveable { mutableStateOf(false) }
@@ -139,6 +144,8 @@ fun ProviderSignupScreen(state: AppState) {
                                 specialty = if (doctor) specialty else "",
                                 governorate = governorate,
                                 area = area,
+                                landmark = landmark.trim(),
+                                point = GeoPoint.parse(point),
                                 phone = number.orEmpty(),
                                 licensePhoto = photo,
                                 freeFromDay = store.now().day,
@@ -188,7 +195,17 @@ fun ProviderSignupScreen(state: AppState) {
                         )
                     }
                 }
-                item { PickerField("المحافظة والمنطقة", "$governorate · $area", { picking = "location" }) }
+                placeFields(
+                    type, governorate, area, landmark, GeoPoint.parse(point), metres,
+                    onFound = { found, name ->
+                        point = found.point.text
+                        metres = found.metres
+                        governorate = name.governorate
+                        area = name.area
+                    },
+                    onPickArea = { picking = "location" },
+                    onLandmark = { landmark = it },
+                )
                 item {
                     PhoneField(phone, { phone = it }, "اكتب رقماً عراقياً من 11 رقماً يبدأ بـ 07".takeIf { checked && number == null })
                 }

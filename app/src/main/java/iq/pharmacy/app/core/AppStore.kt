@@ -100,7 +100,16 @@ class AppStore(
     fun setReminders(on: Boolean) = current.update { it.copy(remindersOn = on) }
 
     fun setLocation(governorate: String, area: String) =
-        current.update { it.copy(governorate = governorate, area = area) }
+        current.update { it.copy(governorate = governorate, area = area, point = null, autoLocation = false) }
+
+    /** موقع المراجع كما قرأه الـGPS. */
+    fun setGpsLocation(point: GeoPoint, name: PlaceName) =
+        current.update { it.copy(governorate = name.governorate, area = name.area, point = point, autoLocation = true) }
+
+    /** موقع عيادة أو صيدلية على الخريطة، ويراه المراجعون. */
+    fun setPlace(governorate: String, area: String, landmark: String, point: GeoPoint?) = updateAccount {
+        it.copy(governorate = governorate, area = area, landmark = landmark.trim(), point = point)
+    }
 
     fun renameProfile(name: String) = updateProfile { it.copy(name = name.trim()) }
 
@@ -112,9 +121,9 @@ class AppStore(
 
     fun setPasswordHash(hash: String) = updateProfile { it.copy(passwordHash = hash) }
 
-    fun addAddress(title: String, governorate: String, area: String, details: String): String {
+    fun addAddress(title: String, governorate: String, area: String, details: String, point: GeoPoint? = null): String {
         val id = newId()
-        updateProfile { it.copy(addresses = it.addresses + Address(id, title.trim(), governorate, area, details.trim())) }
+        updateProfile { it.copy(addresses = it.addresses + Address(id, title.trim(), governorate, area, details.trim(), point)) }
         return id
     }
 
@@ -168,12 +177,12 @@ class AppStore(
         s.copy(cart = if (lines.isEmpty()) Cart() else s.cart.copy(lines = lines))
     }
 
-    fun placeOrder(delivery: Boolean, address: String, note: String, prescriptionImage: String?): String? {
+    fun placeOrder(delivery: Boolean, address: String, note: String, prescriptionImage: String?, point: GeoPoint? = null): String? {
         val before = state.value
         val pharmacy = before.cart.pharmacyId?.let { before.provider(it) } ?: return null
         val lines = before.cartLines(now().day)
         if (lines.isEmpty()) return null
-        return addOrder(pharmacy, lines, delivery, address, note, prescriptionImage) { it.copy(cart = Cart()) }
+        return addOrder(pharmacy, lines, delivery, address, point, note, prescriptionImage) { it.copy(cart = Cart()) }
     }
 
     private fun addOrder(
@@ -181,6 +190,7 @@ class AppStore(
         lines: List<OrderLine>,
         delivery: Boolean,
         address: String,
+        point: GeoPoint?,
         note: String,
         prescriptionImage: String?,
         after: (AppState) -> AppState,
@@ -191,7 +201,7 @@ class AppStore(
                 id = id, number = s.nextOrderNumber, pharmacyId = pharmacy.id, pharmacyName = pharmacy.name,
                 customerName = s.profile?.name.orEmpty(), byMe = true, lines = lines, delivery = delivery,
                 deliveryFee = pharmacy.deliveryFee, address = if (delivery) address else "", note = note.trim(),
-                prescriptionImage = prescriptionImage, day = now().day,
+                prescriptionImage = prescriptionImage, day = now().day, point = point.takeIf { delivery },
             )
             val added = s.copy(orders = listOf(order) + s.orders, nextOrderNumber = s.nextOrderNumber + 1)
             val noticed = if (pharmacy.mine) {
@@ -284,13 +294,13 @@ class AppStore(
         return id
     }
 
-    fun chooseQuote(requestId: String, pharmacyId: String, delivery: Boolean, address: String): String? {
+    fun chooseQuote(requestId: String, pharmacyId: String, delivery: Boolean, address: String, point: GeoPoint? = null): String? {
         val s = state.value
         val request = s.prescriptions.firstOrNull { it.id == requestId && it.orderId == null } ?: return null
         val quote = request.quotes.firstOrNull { it.pharmacyId == pharmacyId } ?: return null
         val pharmacy = s.provider(pharmacyId) ?: return null
         val lines = listOf(OrderLine("", "أدوية حسب الوصفة", quote.total, 1))
-        val orderId = addOrder(pharmacy, lines, delivery, address, request.note, request.image) { it }
+        val orderId = addOrder(pharmacy, lines, delivery, address, point, request.note, request.image) { it }
         current.update { state ->
             state.copy(
                 prescriptions = state.prescriptions.map { if (it.id == requestId) it.copy(orderId = orderId) else it },
@@ -580,10 +590,12 @@ class AppStore(
     /** المراجعة كما هي محفوظة، أو صفحة فارغة إذا لم تُكتب بعد. */
     private fun AppState.savedDraft(bookingId: String): VisitDraft {
         val visit = visitOf(bookingId)
-        val script = visit?.let { scriptsOf(it.id).firstOrNull() }
+        val scripts = visit?.let { scriptsOf(it.id) }.orEmpty()
+        // الوصفة التي لم تُصرف بعد أولى باختيار الصيدلية من وصفة انتهت
+        val script = scripts.firstOrNull { it.status != ScriptStatus.DISPENSED } ?: scripts.firstOrNull()
         return VisitDraft(
             bookingId = bookingId, diagnosis = visit?.diagnosis.orEmpty(), advice = visit?.advice.orEmpty(),
-            medicines = script?.medicines.orEmpty().map { it.waiting() }, pharmacyId = script?.pharmacyId.orEmpty(),
+            medicines = scripts.flatMap { it.medicines }.filter { !it.stopped }.map { it.waiting() }, pharmacyId = script?.pharmacyId.orEmpty(),
         )
     }
 
@@ -616,47 +628,119 @@ class AppStore(
     fun removeMedicine(bookingId: String, id: String) =
         editDraft(bookingId) { draft -> draft.copy(medicines = draft.medicines.filterNot { it.id == id }) }
 
-    /** يحفظ المراجعة، ويرسل العلاجات وحدها إلى الصيدلية التي اختارها الطبيب. يعيد null إذا لم تكتمل. */
+    /**
+     * يحفظ المراجعة ويرسل وصفتها. ما لم يُصرف بعد يتغير بحرية، أما ما استلمه المراجع:
+     * فتغيير جرعته يغيّر مواعيده، وحذفه يوقفه، والعلاج الجديد يذهب وحده إلى الصيدلية.
+     */
     fun finishVisit(bookingId: String): String? {
         val before = state.value
         val draft = before.drafts.firstOrNull { it.bookingId == bookingId && it.ready } ?: return null
         val booking = before.bookings.firstOrNull { it.id == bookingId && it.status == BookingStatus.ATTENDED } ?: return null
         val account = before.providerAccount ?: return null
-        val old = before.visitOf(bookingId)
-        if (old != null && !before.canEditVisit(old.id)) return null
         val pharmacy = before.provider(draft.pharmacyId)
-        if (draft.medicines.isNotEmpty() && pharmacy == null) return null
         val moment = now()
+        val old = before.visitOf(bookingId)
+        val scripts = old?.let { before.scriptsOf(it.id) }.orEmpty()
+        val given = old?.let { before.givenIn(it.id) }.orEmpty()
+
+        // العلاج نفسه بجرعة أخرى يبقى علاجاً واحداً، أما اسم آخر مكانه فهو إيقاف للأول وعلاج جديد
+        val kept = given.mapNotNull { line -> draft.medicines.firstOrNull { it.id == line.id && it.isSameMedicine(line) }?.let { line to it } }
+        val stopped = given.filter { line -> kept.none { it.first.id == line.id } }
+        val changed = kept.filter { (was, now) -> was.waiting() != now.waiting() }
+        val waiting = draft.medicines
+            .filter { line -> kept.none { it.first.id == line.id } }
+            .map { line -> if (stopped.any { it.id == line.id }) line.copy(id = newId()) else line }
+
+        if (waiting.isNotEmpty() && pharmacy == null) return null
+
+        val visitId = old?.id ?: newId()
+        val changes = stopped.map { "أوقف ${it.name}" } +
+            changed.map { (was, now) -> "غيّر ${was.name} إلى: ${now.dose} · ${now.schedule}. كان: ${was.dose} · ${was.schedule}" }
         val visit = Visit(
-            id = old?.id ?: newId(), bookingId = bookingId, doctorId = account.id, doctorName = account.displayName,
+            id = visitId, bookingId = bookingId, doctorId = account.id, doctorName = account.displayName,
             specialty = account.specialty, patientName = booking.patientName, byMe = booking.byMe, relative = booking.relative,
             day = booking.day, minute = booking.minute, diagnosis = draft.diagnosis.trim(), advice = draft.advice.trim(),
+            changes = changes.map { VisitChange(moment.day, moment.minute, it) } + old?.changes.orEmpty(),
         )
-        val script = if (draft.medicines.isEmpty() || pharmacy == null) {
+
+        val open = scripts.flatMap { it.notGiven }
+        // علاجات لم تتغير وصيدلية لم تتغير: لا نرسل الوصفة نفسها مرة ثانية
+        val sameOrder = waiting.map { it.waiting() } == open.map { it.waiting() } &&
+            (waiting.isEmpty() || scripts.any { it.notGiven.isNotEmpty() && it.pharmacyId == draft.pharmacyId })
+        val sent = if (waiting.isEmpty() || sameOrder || pharmacy == null) {
             null
         } else {
             DoctorScript(
-                id = old?.let { before.scriptsOf(it.id).firstOrNull()?.id } ?: newId(), visitId = visit.id, doctorId = account.id,
+                id = scripts.firstOrNull { it.given.isEmpty() }?.id ?: newId(), visitId = visitId, doctorId = account.id,
                 doctorName = account.displayName, specialty = account.specialty, patientName = booking.patientName, byMe = booking.byMe,
-                pharmacyId = pharmacy.id, pharmacyName = pharmacy.name, medicines = draft.medicines, day = moment.day, minute = moment.minute,
+                pharmacyId = pharmacy.id, pharmacyName = pharmacy.name, medicines = waiting.map { it.waiting() },
+                day = moment.day, minute = moment.minute,
             )
+        }
+        val finished = scripts.mapNotNull { script ->
+            val lines = script.medicines.filter { it.given == Given.YES || sameOrder }.map { line ->
+                val now = changed.firstOrNull { it.first.id == line.id }?.second
+                when {
+                    stopped.any { it.id == line.id } -> line.copy(stopped = true)
+                    now != null -> now.copy(given = line.given, quantity = line.quantity, price = line.price)
+                    else -> line
+                }
+            }
+            script.copy(medicines = lines).takeIf { lines.isNotEmpty() }
         }
         current.update { s ->
             val saved = s.copy(
                 visits = listOf(visit) + s.visits.filterNot { it.id == visit.id },
-                scripts = listOfNotNull(script) + s.scripts.filterNot { it.visitId == visit.id },
+                scripts = listOfNotNull(sent) + finished + s.scripts.filterNot { it.visitId == visit.id },
                 drafts = s.drafts.filterNot { it.bookingId == bookingId },
+                treatments = s.treatments.changedBy(stopped, changed, moment),
             )
             val told = if (booking.byMe) {
-                val sent = if (script == null) "التشخيص محفوظ في مراجعاتك." else "الوصفة في الطريق إلى ${script.pharmacyName}."
-                saved.withNotice("${if (old == null) "كتب" else "عدّل"} ${account.displayName} مراجعتك", sent)
+                val news = changes + listOfNotNull(sent?.let { "الوصفة في الطريق إلى ${it.pharmacyName}" })
+                saved.withNotice(
+                    when {
+                        changes.isNotEmpty() -> "غيّر ${account.displayName} علاجك"
+                        old == null -> "كتب ${account.displayName} مراجعتك"
+                        else -> "عدّل ${account.displayName} مراجعتك"
+                    },
+                    if (news.isEmpty()) "التشخيص محفوظ في مراجعاتك." else news.joinToString(". ") + ".",
+                )
             } else {
                 saved
             }
-            if (script != null && s.isMine(script.pharmacyId)) told.scriptArrived(script) else told
+            if (sent != null && s.isMine(sent.pharmacyId)) told.scriptArrived(sent) else told
         }
         return visit.id
     }
+
+    private fun PrescribedMedicine.isSameMedicine(other: PrescribedMedicine) = medicineId == other.medicineId && name == other.name
+
+    /** العلاج الموقوف يتوقف الآن. وتغيير الجرعة أو المواعيد أو المدة يبدأ من الجرعة القادمة، والمدة تُحسب من اليوم. */
+    private fun List<Treatment>.changedBy(
+        stopped: List<PrescribedMedicine>,
+        changed: List<Pair<PrescribedMedicine, PrescribedMedicine>>,
+        moment: Moment,
+    ): List<Treatment> {
+        val started = mutableListOf<Treatment>()
+        val updated = map { treatment ->
+            val change = changed.firstOrNull { it.first.id == treatment.line }
+            when {
+                treatment.stoppedByDoctor -> treatment
+                stopped.any { it.id == treatment.line } -> treatment.stopped(moment)
+                change == null -> treatment
+                change.first.sameDoses(change.second) -> treatment.copy(food = change.second.food, note = change.second.note)
+                else -> {
+                    started += Treatments.start(change.second, treatment.visitId, treatment.person, moment).copy(id = newId(), lineId = treatment.line)
+                    treatment.stopped(moment)
+                }
+            }
+        }
+        return started + updated
+    }
+
+    private fun Treatment.stopped(moment: Moment) = copy(stoppedOn = stoppedOn ?: moment.day, stoppedByDoctor = true)
+
+    private fun PrescribedMedicine.sameDoses(other: PrescribedMedicine) = dose == other.dose && times == other.times && days == other.days
 
     private fun AppState.scriptArrived(script: DoctorScript): AppState =
         withNotice("وصفة طبيب", "${script.doctorName}، للمراجع ${script.patientName}", script.pharmacyId)
@@ -771,7 +855,7 @@ class AppStore(
 
     fun stopTreatment(id: String) = updateTreatment(id) { it.copy(stoppedOn = now().day) }
 
-    fun resumeTreatment(id: String) = updateTreatment(id) { it.copy(stoppedOn = null) }
+    fun resumeTreatment(id: String) = updateTreatment(id) { if (it.stoppedByDoctor) it else it.copy(stoppedOn = null) }
 
     private companion object {
         const val MAX_NOTICES = 60
