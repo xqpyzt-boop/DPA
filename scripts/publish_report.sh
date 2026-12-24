@@ -7,7 +7,9 @@ mkdir -p report
 
 # ما لم يُنتجه هذا التشغيل يبقى من التقرير السابق: اللقطات تأتي من طلب الدمج، والـAPK من main
 if git clone -q --depth 1 --branch ci-report "$remote" previous 2>/dev/null; then
-  [ -d report/screens ] || cp -r previous/screens report/ 2>/dev/null || true
+  for kept in screens pos-screens; do
+    [ -d "report/$kept" ] || cp -r "previous/$kept" report/ 2>/dev/null || true
+  done
   [ -f report/Pharmacy-trial.apk ] || cp previous/Pharmacy-trial.apk report/ 2>/dev/null || true
 fi
 

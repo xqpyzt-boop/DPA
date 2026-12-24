@@ -19,7 +19,7 @@ android {
         targetSdk = 36
         // يمرّره GitHub Actions حتى يقبل الهاتف كل نسخة جديدة فوق القديمة
         versionCode = providers.gradleProperty("buildNumber").orNull?.toIntOrNull() ?: 1
-        versionName = "0.1.0"
+        versionName = "0.2.0"
     }
 
     buildTypes {
@@ -123,7 +123,6 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.navigation.compose)
-    implementation(libs.androidx.work.runtime)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.zxing.core)
