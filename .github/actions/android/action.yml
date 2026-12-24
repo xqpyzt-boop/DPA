@@ -41,15 +41,42 @@ runs:
     # المفتاح التجريبي يُنشأ مرة واحدة ويُحفظ هنا، حتى تُثبَّت كل نسخة جديدة فوق القديمة.
     # لا يُرفع إلى المستودع، ولا يصلح للنشر في المتجر.
     - name: Restore the trial signing key
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: signing-key
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.android/debug.keystore
-        key: trial-signing-key-v1
+        key: trial-signing-key-v2
 
     - name: Test and build
       shell: bash
       run: |
+        # بلا هذا السطر يضع أندرويد المفتاح في مجلد آخر على أجهزة GitHub، فلا يُحفظ
+        export ANDROID_USER_HOME="$HOME/.android"
         gradle testTrialUnitTest assembleTrial -PbuildNumber="$GITHUB_RUN_NUMBER" --console=plain 2>&1 | tee build.log
+        test -s "$HOME/.android/debug.keystore"
+
+    - name: Keep the trial signing key
+      if: steps.signing-key.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.android/debug.keystore
+        key: trial-signing-key-v2
+
+    # للمقارنة: هل تُثبَّت هذه النسخة فوق آخر نسخة نشرناها؟
+    - name: Compare with the previous release
+      id: previous
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        signer() {
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs "$1" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1
+        }
+        gh release download --pattern Pharmacy-trial.apk --dir previous-release || true
+        now=$(signer app/build/outputs/apk/trial/app-trial.apk)
+        before=$([ -f previous-release/Pharmacy-trial.apk ] && signer previous-release/Pharmacy-trial.apk || true)
+        printf 'الآن:  %s\nالسابق: %s\n' "$now" "$before" > report/signing-key.txt
+        if [ "$now" = "$before" ]; then echo "same-key=true" >> "$GITHUB_OUTPUT"; fi
 
     - name: Allow the emulator to use KVM
       if: github.event_name == 'pull_request'
@@ -74,9 +101,15 @@ runs:
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
+        SAME_KEY: ${{ steps.previous.outputs.same-key }}
       run: |
-        mkdir -p report
         cp app/build/outputs/apk/trial/app-trial.apk report/Pharmacy-trial.apk
+        if [ "$SAME_KEY" = true ]; then
+          line='يُثبَّت التطبيق فوق النسخة السابقة، وتبقى بياناتك.'
+        else
+          line='**مهم:** احذف النسخة السابقة من هاتفك أولاً، فمفتاح توقيع هذه النسخة مختلف ولا تُثبَّت فوقها.'
+        fi
+        printf '\n%s\n' "$line" >> docs/release-notes.md
         gh release create "trial-$GITHUB_RUN_NUMBER" report/Pharmacy-trial.apk report/Pharmacy-POS.html \
           --target "$GITHUB_SHA" \
           --title "Pharmacy التجريبية $GITHUB_RUN_NUMBER" \

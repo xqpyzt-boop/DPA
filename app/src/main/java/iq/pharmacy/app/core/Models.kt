@@ -72,9 +72,11 @@ data class Schedule(
     val slotMinutes: Int = 30,
 )
 
-/** الدوام الذي يبدأ به الحساب الجديد، ثم يعدّله صاحبه: الصيدلية تفتح كل يوم، والعيادة مساءً. */
-fun firstSchedule(type: ProviderType): Schedule =
-    if (type == ProviderType.PHARMACY) Schedule((1..7).toSet(), startMinute = 9 * 60, endMinute = 23 * 60) else Schedule()
+/**
+ * الدوام الذي يبدأ به الحساب الجديد، ثم يعدّله صاحبه.
+ * واسع في النسخة التجريبية، ليستطيع المستخدم أن يحجز عند نفسه ويجرّب المراجعة في أي يوم وأي ساعة.
+ */
+fun firstSchedule(): Schedule = Schedule(days = (1..7).toSet(), startMinute = 8 * 60, endMinute = 23 * 60 + 30)
 
 @Serializable
 data class Provider(

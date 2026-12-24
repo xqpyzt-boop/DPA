@@ -6,6 +6,7 @@ captures/
 *.aab
 .kotlin/
 report/
+previous-release/
 __pycache__/
 
 # إعدادات الجهاز المحلي
