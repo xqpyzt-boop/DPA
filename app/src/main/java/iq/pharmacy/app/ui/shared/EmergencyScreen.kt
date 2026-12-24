@@ -26,6 +26,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import iq.pharmacy.app.core.AppState
+import iq.pharmacy.app.core.Fmt
 import iq.pharmacy.app.data.LocationReader
 import iq.pharmacy.app.data.Notifications
 import iq.pharmacy.app.ui.components.AppCard
@@ -156,7 +157,8 @@ private fun LocationCard(
                     style = AppType.title.copy(textDirection = TextDirection.Ltr),
                     color = colors.primaryText,
                 )
-                Text("الدقة نحو ${location.accuracy.toInt()} متراً", style = AppType.small, color = colors.muted)
+                val metres = Fmt.count(location.accuracy.toInt().coerceAtLeast(1), "متر واحد", "مترين", "أمتار", "متراً")
+                Text("الدقة نحو $metres", style = AppType.small, color = colors.muted)
             }
             !reader.turnedOn() -> TwoLines("خدمة الموقع مغلقة", "شغّل الموقع من إعدادات الهاتف السريعة ثم ارجع إلى هنا.")
             else -> TwoLines("نبحث عن موقعك…", "اتصل الآن ولا تنتظر. يظهر الموقع هنا حالما يجده الهاتف.")

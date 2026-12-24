@@ -182,6 +182,17 @@ class AppStoreTest {
     }
 
     @Test
+    fun `comparing prices is worth it`() {
+        DemoCatalog.medicines.forEach { medicine ->
+            val prices = state.pricesOf(medicine.id).map { it.price }
+            assertTrue(medicine.id, prices.size >= 2)
+            assertEquals(medicine.id, prices.size, prices.distinct().size)
+            assertEquals(medicine.id, prices.sorted(), prices)
+            assertTrue(medicine.id, prices.all { it > 0 && it % 250 == 0 })
+        }
+    }
+
+    @Test
     fun `antibiotics need a prescription`() {
         store.registerPatient("أحمد")
         store.addToCart("ph-shifa", "paracetamol")

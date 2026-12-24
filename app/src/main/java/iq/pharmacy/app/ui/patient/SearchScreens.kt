@@ -146,7 +146,8 @@ fun MedicineScreen(state: AppState, medicineId: String) {
     val medicine = state.medicine(medicineId) ?: return MissingScreen()
     var nearest by rememberSaveable { mutableStateOf(false) }
     val prices = state.pricesOf(medicineId)
-    val cheapest = prices.firstOrNull()?.price
+    // لا معنى لكلمة «الأرخص» إذا تساوت كل الأسعار
+    val cheapest = prices.firstOrNull()?.price?.takeIf { lowest -> prices.any { it.price > lowest } }
     val sorted = if (nearest) prices.sortedBy { it.pharmacy.distanceKm ?: 0.0 } else prices
 
     AppScreen(title = medicine.nameAr, onBack = router::back, action = { CartButton(state) }) {

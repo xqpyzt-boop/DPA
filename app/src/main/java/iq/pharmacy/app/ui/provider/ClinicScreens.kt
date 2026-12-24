@@ -401,6 +401,7 @@ fun NextSessionScreen(state: AppState, bookingId: String) {
                 taken = { state.takenSlots(MY_PROVIDER_ID, it) },
                 day = day.takeIf { it >= 0 },
                 minute = minute.takeIf { it >= 0 },
+                firstDay = maxOf(store.now().day, booking.day) + 1,
             ) { pickedDay, pickedMinute ->
                 day = pickedDay
                 minute = pickedMinute ?: -1

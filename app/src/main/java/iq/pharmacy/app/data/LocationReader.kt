@@ -44,7 +44,7 @@ class LocationReader(private val context: Context) {
 
             override fun onProviderDisabled(provider: String) = Unit
 
-            @Deprecated("Deprecated in Java")
+            @Suppress("OVERRIDE_DEPRECATION")
             override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
         }
         if (allowed()) {
