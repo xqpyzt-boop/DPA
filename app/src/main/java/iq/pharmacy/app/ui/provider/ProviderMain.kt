@@ -30,7 +30,6 @@ import iq.pharmacy.app.core.AppState
 import iq.pharmacy.app.core.BillingRules
 import iq.pharmacy.app.core.BookingRules
 import iq.pharmacy.app.core.Fmt
-import iq.pharmacy.app.core.MY_PROVIDER_ID
 import iq.pharmacy.app.core.ProviderAccount
 import iq.pharmacy.app.core.ProviderType
 import iq.pharmacy.app.core.Standing
@@ -38,6 +37,7 @@ import iq.pharmacy.app.core.provider
 import iq.pharmacy.app.core.unreadNotices
 import iq.pharmacy.app.ui.components.AppCard
 import iq.pharmacy.app.ui.components.BottomBar
+import iq.pharmacy.app.ui.components.DividerLine
 import iq.pharmacy.app.ui.components.IconTile
 import iq.pharmacy.app.ui.components.NoteBox
 import iq.pharmacy.app.ui.components.ProviderFace
@@ -47,7 +47,7 @@ import iq.pharmacy.app.ui.components.TabScreen
 import iq.pharmacy.app.ui.components.TabTitle
 import iq.pharmacy.app.ui.components.Tone
 import iq.pharmacy.app.ui.components.TwoLines
-import iq.pharmacy.app.ui.components.DividerLine
+import iq.pharmacy.app.ui.components.icon
 import iq.pharmacy.app.ui.icons.AppIcons
 import iq.pharmacy.app.ui.navigation.LocalApp
 import iq.pharmacy.app.ui.navigation.LocalRouter
@@ -61,6 +61,7 @@ import iq.pharmacy.app.ui.theme.colors
 private enum class ProviderTab(val item: TabItem) {
     HOME(TabItem("الرئيسية", AppIcons.Home)),
     BOOKINGS(TabItem("المواعيد", AppIcons.Calendar)),
+    RECORDS(TabItem("المراجعات", AppIcons.Document)),
     ORDERS(TabItem("الطلبات", AppIcons.Box)),
     SERVICES(TabItem("خدماتي", AppIcons.Document)),
     STOCK(TabItem("أدويتي", AppIcons.Pill)),
@@ -71,7 +72,8 @@ private enum class ProviderTab(val item: TabItem) {
 private fun tabsFor(type: ProviderType): List<ProviderTab> = when (type) {
     ProviderType.PHARMACY ->
         listOf(ProviderTab.HOME, ProviderTab.ORDERS, ProviderTab.STOCK, ProviderTab.OFFERS, ProviderTab.ACCOUNT)
-    ProviderType.DOCTOR -> listOf(ProviderTab.HOME, ProviderTab.BOOKINGS, ProviderTab.OFFERS, ProviderTab.ACCOUNT)
+    ProviderType.DOCTOR ->
+        listOf(ProviderTab.HOME, ProviderTab.BOOKINGS, ProviderTab.RECORDS, ProviderTab.OFFERS, ProviderTab.ACCOUNT)
     else -> listOf(ProviderTab.HOME, ProviderTab.BOOKINGS, ProviderTab.SERVICES, ProviderTab.OFFERS, ProviderTab.ACCOUNT)
 }
 
@@ -92,7 +94,8 @@ fun ProviderMain(state: AppState) {
                     ProviderTab.HOME ->
                         if (account.type == ProviderType.PHARMACY) PharmacyHomeTab(state, account) else ClinicHomeTab(state, account)
                     ProviderTab.BOOKINGS -> ClinicBookingsTab(state)
-                    ProviderTab.ORDERS -> PharmacyOrdersTab(state)
+                    ProviderTab.RECORDS -> RecordsTab(state, account)
+                    ProviderTab.ORDERS -> PharmacyOrdersTab(state, account)
                     ProviderTab.SERVICES -> ServicesTab(account)
                     ProviderTab.STOCK -> StockTab(state, account)
                     ProviderTab.OFFERS -> ProviderOffersTab(account)
@@ -164,7 +167,7 @@ fun StatRow(items: List<StatItem>) {
 }
 
 fun ratingStat(state: AppState): StatItem {
-    val me = state.provider(MY_PROVIDER_ID)
+    val me = state.providerAccount?.let { state.provider(it.id) }
     val count = me?.ratingCount ?: 0
     return if (me == null || count == 0) StatItem("—", "لا تقييم بعد") else StatItem(Fmt.rating(me.rating), "من $count تقييم", star = true)
 }
@@ -196,16 +199,40 @@ private fun ProviderAccountTab(state: AppState, account: ProviderAccount) {
                 DividerLine()
                 SettingRow(AppIcons.Card, "الرصيد والباقات") { router.go(Routes.BILLING) }
                 DividerLine()
-                SettingRow(AppIcons.User, "كيف يراك المراجعون") { router.go(Routes.profileOf(MY_PROVIDER_ID)) }
-                DividerLine()
+                SettingRow(AppIcons.User, "كيف يراك المراجعون") { router.go(Routes.profileOf(account.id)) }
+                if (account.type == ProviderType.PHARMACY) {
+                    DividerLine()
+                    SettingRow(AppIcons.Scan, "نظام البيع على الحاسوب") { router.go(Routes.POS) }
+                }
+            }
+        }
+        item {
+            SettingsGroup("حساباتي الأخرى") {
                 SettingRow(AppIcons.Repeat, "الانتقال إلى حساب المراجع") {
                     app.store.openPatientSide()
                     router.restart(Routes.PATIENT)
                 }
+                DividerLine()
+                AccountRows(state.otherAccounts)
             }
         }
         commonSettings(state, withReminders = false)
     }
+}
+
+/** سطر لكل حساب مقدم خدمة على هذا الهاتف، ثم إضافة حساب جديد: قد يملك الشخص عيادة وصيدلية معاً. */
+@Composable
+fun AccountRows(accounts: List<ProviderAccount>) {
+    val store = LocalApp.current.store
+    val router = LocalRouter.current
+    accounts.forEach { account ->
+        SettingRow(account.type.icon, "الانتقال إلى ${account.displayName}") {
+            store.openAccount(account.id)
+            router.restart(Routes.PROVIDER)
+        }
+        DividerLine()
+    }
+    SettingRow(AppIcons.Plus, "إضافة عيادة أو صيدلية") { router.go(Routes.PROVIDER_SIGNUP) }
 }
 
 /** عدد الخلافات على الحضور، وما يعنيه للحساب. */
