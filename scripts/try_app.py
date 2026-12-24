@@ -201,20 +201,19 @@ def order(phone):
 
 
 def prescription(phone):
-    """صورة من المعرض، ثم مقارنة عروض الأسعار. والكاميرا تفتح ولا يتوقف التطبيق."""
+    """صورة من الكاميرا، ثم صورة من المعرض، ثم مقارنة عروض الأسعار."""
     adb("push", str(sorted(OUT.glob("*.png"))[0]), "/sdcard/Pictures/prescription.png")
     adb("shell", "content", "call", "--uri", "content://media", "--method", "scan_volume", "--arg", "external_primary", check=False)
     phone.tap("اطلب بالوصفة")
     phone.tap("التقط صورة")
-    time.sleep(3)
-    top = adb("shell", "dumpsys", "activity", "activities")
-    if not re.search(r"(ResumedActivity|topResumedActivity).*camera", top, re.IGNORECASE):
-        raise AssertionError("لم تفتح الكاميرا")
-    open_app()
-    phone.wait("من المعرض")
+    phone.tap("Shutter")
+    phone.tap("Done")
+    phone.wait("تغيير الصورة", seconds=20)
+    phone.shot("camera-photo")
+    phone.tap("تغيير الصورة")
     phone.tap("من المعرض")
     phone.tap("Photo taken", exact=False)
-    phone.wait("تغيير الصورة")
+    phone.wait("تغيير الصورة", seconds=20)
     phone.shot("prescription")
     phone.tap("أرسل إلى الصيدليات القريبة")
     phone.wait("عروض الأسعار")
@@ -264,7 +263,7 @@ def tabs(phone):
     phone.tap_below("داكن")
     phone.shot("account-dark")
     phone.tap("العروض")
-    phone.tap("خصم على الفيتامينات والمكملات")
+    phone.tap_below("خصم على الفيتامينات والمكملات")
     phone.wait("الأدوية المتوفرة")
     phone.shot("pharmacy-dark")
     phone.back()
@@ -394,8 +393,11 @@ def open_app():
 
 
 def restart():
+    """يبدأ من جديد، ويغلق أي تطبيق آخر فتحه تطبيقنا مثل الكاميرا."""
     adb("shell", "am", "force-stop", PACKAGE)
-    open_app()
+    new_task_and_clear = "0x10008000"
+    adb("shell", "am", "start", "-W", "-f", new_task_and_clear, "-n", f"{PACKAGE}/iq.pharmacy.app.MainActivity")
+    time.sleep(1)
 
 
 def reopen(phone):
