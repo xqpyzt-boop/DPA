@@ -100,7 +100,7 @@ private fun DispenseForm(state: AppState, script: DoctorScript) {
 
     val decisions = script.medicines.map { medicine ->
         val price = stock[medicine.medicineId]?.price ?: prices[medicine.id]?.toIntOrNull() ?: 0
-        AppStore.Decision(medicine.id, medicine.id in given, boxes.getValue(medicine.id), price)
+        AppStore.Decision(medicine.id, medicine.id in given, boxes[medicine.id] ?: 1, price)
     }
     val chosen = decisions.filter { it.given }
     val total = chosen.sumOf { it.price * it.quantity }
@@ -126,7 +126,7 @@ private fun DispenseForm(state: AppState, script: DoctorScript) {
                     item = stock[medicine.medicineId],
                     enough = boxesFor(medicine),
                     given = medicine.id in given,
-                    boxes = boxes.getValue(medicine.id),
+                    boxes = boxes[medicine.id] ?: 1,
                     price = prices[medicine.id].orEmpty(),
                     onGive = { given = if (it) given + medicine.id else given - medicine.id },
                     onBoxes = { boxes = boxes + (medicine.id to it) },

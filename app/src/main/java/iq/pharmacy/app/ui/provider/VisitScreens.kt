@@ -407,6 +407,7 @@ private fun ChosenMedicine(name: String, medicine: Medicine?, onChange: () -> Un
 
 @Composable
 private fun TimesPicker(times: List<Int>, onChange: (List<Int>) -> Unit) {
+    val message = LocalMessage.current
     var changing by remember { mutableIntStateOf(NOT_CHOSEN) }
     val preset = Treatments.presets.firstOrNull { it.second.size == times.size && (times.size > 1 || it.second == times) }
         ?: Treatments.presets.firstOrNull { it.second.size == times.size }
@@ -424,7 +425,9 @@ private fun TimesPicker(times: List<Int>, onChange: (List<Int>) -> Unit) {
     val index = changing
     if (index in times.indices) {
         TimeSheet("وقت الجرعة", times[index], { changing = NOT_CHOSEN }) { picked ->
-            onChange((times.filterIndexed { other, _ -> other != index } + picked).distinct().sorted())
+            val others = times.filterIndexed { other, _ -> other != index }
+            // وقتان متساويان ينقصان عدد الجرعات من دون أن ينتبه الطبيب
+            if (picked in others) message("توجد جرعة أخرى في هذا الوقت") else onChange((others + picked).sorted())
         }
     }
 }
