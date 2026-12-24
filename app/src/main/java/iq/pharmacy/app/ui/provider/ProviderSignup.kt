@@ -52,8 +52,8 @@ import iq.pharmacy.app.ui.components.PickerField
 import iq.pharmacy.app.ui.components.PrimaryButton
 import iq.pharmacy.app.ui.components.SecondaryButton
 import iq.pharmacy.app.ui.components.Tone
-import iq.pharmacy.app.ui.components.icon
 import iq.pharmacy.app.ui.components.WholePhoto
+import iq.pharmacy.app.ui.components.icon
 import iq.pharmacy.app.ui.components.rememberPhotoPicker
 import iq.pharmacy.app.ui.icons.AppIcons
 import iq.pharmacy.app.ui.navigation.LocalApp

@@ -19,7 +19,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import iq.pharmacy.app.core.AppState
-import iq.pharmacy.app.core.ArabicSearch
 import iq.pharmacy.app.core.DemoCatalog
 import iq.pharmacy.app.core.Fmt
 import iq.pharmacy.app.core.MY_PROVIDER_ID
@@ -30,6 +29,7 @@ import iq.pharmacy.app.core.OrderStatus
 import iq.pharmacy.app.core.PrescriptionRequest
 import iq.pharmacy.app.core.ProviderAccount
 import iq.pharmacy.app.core.medicine
+import iq.pharmacy.app.core.searchScore
 import iq.pharmacy.app.core.toAsciiDigits
 import iq.pharmacy.app.ui.components.AppCard
 import iq.pharmacy.app.ui.components.AppScreen
@@ -265,7 +265,7 @@ fun NewStockScreen(state: AppState) {
     var pricing by remember { mutableStateOf<Medicine?>(null) }
     val owned = state.providerAccount?.stock.orEmpty().map { it.medicineId }.toSet()
     val amount = price.toIntOrNull() ?: 0
-    val found = DemoCatalog.medicines.filter { it.id !in owned && ArabicSearch.matches(query, it.nameAr, it.nameEn, it.category) }
+    val found = DemoCatalog.medicines.filter { it.id !in owned && it.searchScore(query) != null }
 
     AppScreen(
         title = "إضافة دواء",

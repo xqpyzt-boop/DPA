@@ -91,13 +91,13 @@ class Phone:
         self.tap_below(label, last=True)
         self.type(text)
 
-    def tap_first_day(self):
-        """أول يوم متاح في شريط الأيام: عناصره تحمل اسم الشهر."""
+    def tap_day(self, last=False):
+        """أول يوم متاح في شريط الأيام، أو آخر يوم ظاهر فيه: عناصره تحمل اسم الشهر."""
         months = ("كانون", "شباط", "آذار", "نيسان", "أيار", "حزيران", "تموز", "آب", "أيلول", "تشرين")
         for _ in range(6):
             days = [b for t, b in self.nodes() if t.startswith(months) and " " not in t.replace("كانون ", "").replace("تشرين ", "")]
             if days and days[0][3] < self.height * 0.9:
-                x1, y1, x2, y2 = days[0]
+                x1, y1, x2, y2 = days[-1 if last else 0]
                 adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2 - 40))
                 time.sleep(0.9)
                 return
@@ -233,7 +233,7 @@ def book(phone):
     phone.shot("doctor")
     phone.tap("احجز موعداً", exact=False)
     phone.wait("لمن الحجز؟")
-    phone.tap_first_day()
+    phone.tap_day(last=True)
     phone.tap_first_time()
     phone.shot("book")
     phone.tap("تأكيد الحجز")
@@ -272,6 +272,37 @@ def tabs(phone):
     phone.shot("home-dark")
 
 
+def notifications(phone):
+    """التذكير يصل والتطبيق مغلق، وموقع الطوارئ يبقى ظاهراً فوق لوحة الاتصال."""
+    adb("shell", "input", "keyevent", "3")
+    time.sleep(1)
+    adb("shell", "am", "kill", PACKAGE)
+    jobs = re.findall(r"JOB (?:(\S+):|#)u\d+a\d+/(\d+): \S+ ([\w.]+)/", adb("shell", "dumpsys", "jobscheduler"))
+    reminders = {(space, number) for space, number, package in jobs if package == PACKAGE}
+    if not reminders:
+        raise AssertionError("لا يوجد تذكير مجدول")
+    # يشغّل التذكير الآن بدل انتظار موعده
+    for space, number in reminders:
+        adb("shell", "cmd", "jobscheduler", "run", "-f", *(["-n", space] if space else []), PACKAGE, number)
+    time.sleep(4)
+    adb("shell", "cmd", "statusbar", "expand-notifications")
+    phone.wait("موعدك بعد ساعتين")
+    phone.shot("reminder")
+    phone.tap("موعدك بعد ساعتين")
+    phone.wait("ابحث عن دواء، طبيب، مختبر…")
+    phone.tap("طوارئ")
+    phone.wait("الدقة نحو", exact=False, seconds=40)
+    phone.tap("اتصل بالطوارئ 911")
+    time.sleep(3)
+    adb("shell", "cmd", "statusbar", "expand-notifications")
+    phone.wait("اقرأ موقعك للموظف")
+    phone.shot("emergency-notice")
+    adb("shell", "cmd", "statusbar", "collapse")
+    open_app()
+    phone.wait("اتصل بالطوارئ 911")
+    phone.back()
+
+
 def doctor(phone):
     phone.tap("حسابي")
     phone.tap_below("سجّل عيادتك أو صيدليتك")
@@ -294,7 +325,7 @@ def doctor(phone):
     phone.wait("تم تسجيل حضور", exact=False)
     phone.shot("attended")
     phone.tap("تحديد الجلسة التالية")
-    phone.tap_first_day()
+    phone.tap_day()
     phone.tap_first_time()
     phone.shot("next-session")
     phone.tap("أرسل الموعد إلى المراجع")
@@ -319,7 +350,7 @@ def both_sides(phone):
     phone.tap("أطباء")
     phone.tap_below("د. Samer Ali")
     phone.tap("احجز موعداً", exact=False)
-    phone.tap_first_day()
+    phone.tap_day()
     phone.tap_first_time()
     phone.tap("تأكيد الحجز")
     phone.wait("العيادة لم تؤكد الموعد بعد. يصلك إشعار عند التأكيد.")
@@ -366,6 +397,37 @@ def pharmacy(phone):
     phone.back()
 
 
+def large_text(phone):
+    """من يكبّر خط هاتفه يجب أن يقرأ كل شيء بلا قص."""
+    adb("shell", "settings", "put", "system", "font_scale", "1.3")
+    try:
+        time.sleep(2)
+        phone.tap("الرئيسية")
+        phone.shot("large-pharmacy-home")
+        phone.tap("الطلبات")
+        phone.shot("large-pharmacy-orders")
+        phone.tap("حسابي")
+        phone.tap_below("الانتقال إلى حساب المراجع")
+        phone.wait("اطلب بالوصفة")
+        phone.shot("large-home")
+        phone.tap("حجوزاتي")
+        phone.shot("large-bookings")
+        phone.tap("الطلبات")
+        phone.shot("large-orders")
+        phone.tap("الرئيسية")
+        phone.tap("أطباء")
+        phone.tap_below("د. علي حسن")
+        phone.wait("نبذة")
+        phone.shot("large-doctor")
+        phone.tap("احجز موعداً", exact=False)
+        phone.tap_day()
+        phone.shot("large-book")
+        phone.home()
+    finally:
+        adb("shell", "settings", "put", "system", "font_scale", "1.0")
+        time.sleep(2)
+
+
 def sign_in_and_delete(phone):
     """الخروج ثم الدخول بالرقم نفسه، ثم حذف كل شيء من الهاتف."""
     phone.tap("حسابي")
@@ -409,7 +471,8 @@ def reopen(phone):
 
 
 SCENARIOS = [
-    sign_up, emergency, order, prescription, book, tabs, doctor, both_sides, pharmacy, reopen, sign_in_and_delete,
+    sign_up, emergency, order, prescription, book, tabs, notifications, doctor, both_sides, pharmacy, reopen, large_text,
+    sign_in_and_delete,
 ]
 
 
