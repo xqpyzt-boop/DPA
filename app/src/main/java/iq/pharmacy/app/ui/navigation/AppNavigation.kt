@@ -30,8 +30,8 @@ import iq.pharmacy.app.ui.patient.CartScreen
 import iq.pharmacy.app.ui.patient.DirectoryScreen
 import iq.pharmacy.app.ui.patient.FamilyScreen
 import iq.pharmacy.app.ui.patient.MedicineScreen
-import iq.pharmacy.app.ui.patient.MoveScriptScreen
 import iq.pharmacy.app.ui.patient.MoveBookingScreen
+import iq.pharmacy.app.ui.patient.MoveScriptScreen
 import iq.pharmacy.app.ui.patient.NewAddressScreen
 import iq.pharmacy.app.ui.patient.OrderScreen
 import iq.pharmacy.app.ui.patient.PasswordScreen
@@ -54,6 +54,7 @@ import iq.pharmacy.app.ui.provider.NewOfferScreen
 import iq.pharmacy.app.ui.provider.NewStockScreen
 import iq.pharmacy.app.ui.provider.NextSessionScreen
 import iq.pharmacy.app.ui.provider.PharmacyOrderScreen
+import iq.pharmacy.app.ui.provider.PlaceScreen
 import iq.pharmacy.app.ui.provider.PosScreen
 import iq.pharmacy.app.ui.provider.ProviderMain
 import iq.pharmacy.app.ui.provider.ProviderSignupScreen
@@ -161,6 +162,7 @@ fun AppNavigation() {
                 composable(Routes.PHARMACY_ORDER) { PharmacyOrderScreen(state, it.itemId) }
                 composable(Routes.DISPENSE) { DispenseScreen(state, it.itemId) }
                 composable(Routes.CLINIC_SETTINGS) { ClinicSettingsScreen(state) }
+                composable(Routes.PLACE) { PlaceScreen(state) }
                 composable(Routes.BILLING) { BillingScreen(state) }
                 composable(Routes.NEW_STOCK) { NewStockScreen(state) }
                 composable(Routes.STOCK_ITEM) { StockItemScreen(state, it.itemId) }

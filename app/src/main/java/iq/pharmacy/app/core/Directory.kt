@@ -11,7 +11,13 @@ fun AppState.providers(): List<Provider> {
         provider.withStars(mine.filter { it > 0 })
     }
     // الحساب الموقوف بسبب الخلافات لا يظهر في البحث ولا يُحجز عنده
-    return accounts.filter { BookingRules.standing(it.disputes) != Standing.SUSPENDED }.map { asProvider(it) } + catalog
+    return accounts.filter { BookingRules.standing(it.disputes) != Standing.SUSPENDED }.map { asProvider(it) } + catalog.map { it.near(point) }
+}
+
+/** أمثلة الدليل بلا عنوان حقيقي، فنقيس بعدها من مركز منطقتها. */
+private fun Provider.near(from: GeoPoint?): Provider {
+    val centre = from?.let { Places.centreOf(governorate, area) } ?: return this
+    return copy(distanceKm = from.kmTo(centre))
 }
 
 private fun AppState.asProvider(account: ProviderAccount): Provider {
@@ -20,6 +26,8 @@ private fun AppState.asProvider(account: ProviderAccount): Provider {
         area = account.area, specialty = account.specialty, about = account.about, fee = account.fee,
         schedule = account.schedule, services = account.services, stock = account.stock,
         deliveryFee = account.deliveryFee, nightDuty = account.nightDuty, mine = true,
+        point = account.point, landmark = account.landmark,
+        distanceKm = account.point?.let { place -> point?.kmTo(place) },
         confirmedVisits = if (account.type.takesBookings) {
             bookings.count { it.providerId == account.id && it.status == BookingStatus.ATTENDED }
         } else {
