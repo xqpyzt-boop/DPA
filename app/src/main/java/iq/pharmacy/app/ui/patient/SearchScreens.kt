@@ -131,7 +131,8 @@ fun SearchScreen(state: AppState) {
 
 @Composable
 private fun MedicineResult(state: AppState, medicine: Medicine, onClick: () -> Unit) {
-    val prices = remember(medicine.id, state.providerAccount) { state.pricesOf(medicine.id) }
+    val today = LocalApp.current.store.now().day
+    val prices = remember(medicine.id, state.accounts, today) { state.pricesOf(medicine.id, today) }
     MedicineCard(
         medicine,
         if (prices.isEmpty()) "${medicine.form} · غير متوفر الآن" else "${medicine.form} · في ${Fmt.pharmacies(prices.size)}",
@@ -146,7 +147,7 @@ fun MedicineScreen(state: AppState, medicineId: String) {
     val now = LocalApp.current.store.now()
     val medicine = state.medicine(medicineId) ?: return MissingScreen()
     var nearest by rememberSaveable { mutableStateOf(false) }
-    val prices = state.pricesOf(medicineId)
+    val prices = state.pricesOf(medicineId, now.day)
     // لا معنى لكلمة «الأرخص» إذا تساوت كل الأسعار
     val cheapest = prices.firstOrNull()?.price?.takeIf { lowest -> prices.any { it.price > lowest } }
     val sorted = if (nearest) prices.sortedBy { it.pharmacy.distanceKm ?: 0.0 } else prices
@@ -294,6 +295,7 @@ fun ProviderScreen(state: AppState, providerId: String) {
     val gate = accountGate(state)
     val provider = state.provider(providerId) ?: return MissingScreen()
     val books = provider.type.takesBookings
+    val today = LocalApp.current.store.now().day
     // صاحب الحساب يعاين صفحته فقط، ولا يحجز عند نفسه من لوحة العمل
     val preview = provider.mine && state.mode == Mode.PROVIDER
     val cartHere = state.cart.pharmacyId == provider.id && state.cart.lines.isNotEmpty()
@@ -342,7 +344,7 @@ fun ProviderScreen(state: AppState, providerId: String) {
         }
         if (!books) {
             item { SectionTitle("الأدوية المتوفرة") }
-            provider.stock.filter { it.available }.forEach { stock ->
+            provider.stock.filter { it.canSell(today) }.forEach { stock ->
                 val medicine = state.medicine(stock.medicineId)
                 if (medicine != null) {
                     item(key = stock.medicineId) {

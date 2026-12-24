@@ -3,6 +3,15 @@ package iq.pharmacy.app.core
 /** يبحث في الاسم التجاري أيضاً، فأغلب الناس يكتبون «بنادول» وليس «باراسيتامول». */
 fun Medicine.searchScore(query: String): Int? = ArabicSearch.score(query, nameAr, nameEn, brands, category)
 
+/** بحث في الأسماء وحدها، ويفضّل ما يبدأ اسمه بما كُتب. */
+fun Medicine.nameScore(query: String): Int? {
+    val score = ArabicSearch.score(query, nameAr, nameEn, brands) ?: return null
+    val typed = ArabicSearch.normalize(query)
+    val starts = listOf(nameAr, nameEn).any { ArabicSearch.normalize(it).startsWith(typed) } ||
+        ArabicSearch.normalize(brands).split(" ").any { it.startsWith(typed) }
+    return score * 2 + if (starts) 0 else 1
+}
+
 /** بحث يتحمّل اختلاف الكتابة العربية والأخطاء الإملائية الصغيرة. */
 object ArabicSearch {
     private val marks = Regex("[\\u064B-\\u0652\\u0670\\u0640]")

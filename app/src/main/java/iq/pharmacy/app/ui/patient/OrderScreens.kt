@@ -25,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import iq.pharmacy.app.core.AppState
 import iq.pharmacy.app.core.Fmt
-import iq.pharmacy.app.core.MY_PROVIDER_ID
 import iq.pharmacy.app.core.Order
 import iq.pharmacy.app.core.OrderRules
 import iq.pharmacy.app.core.OrderStatus
@@ -74,7 +73,7 @@ fun CartScreen(state: AppState) {
     val message = LocalMessage.current
     val gate = accountGate(state)
     val pharmacy = state.cart.pharmacyId?.let { state.provider(it) }
-    val lines = state.cartLines()
+    val lines = state.cartLines(store.now().day)
     var delivery by rememberSaveable { mutableStateOf(true) }
     var addressId by rememberSaveable { mutableStateOf<String?>(null) }
     var note by rememberSaveable { mutableStateOf("") }
@@ -257,7 +256,7 @@ fun OrderScreen(state: AppState, orderId: String) {
                 }
             }
         }
-        if (order.isOpen && order.pharmacyId != MY_PROVIDER_ID) {
+        if (order.isOpen && !state.isMine(order.pharmacyId)) {
             item {
                 NoteBox(
                     "للتجربة: هذه صيدلية مثال، فلا يوجد فيها من يحرّك الطلب.",
