@@ -6,8 +6,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -16,13 +19,16 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
@@ -42,6 +48,18 @@ fun rememberPhoto(path: String?): ImageBitmap? {
         }
     }
     return photo
+}
+
+/** الصورة كاملة بلا قص، فقد يكون اسم دواء عند طرف الوصفة. [maxHeight] يصغّرها ولا يقصها. */
+@Composable
+fun WholePhoto(path: String, description: String, maxHeight: Dp = Dp.Unspecified) {
+    val image = rememberPhoto(path) ?: return
+    Image(
+        image,
+        contentDescription = description,
+        modifier = Modifier.fillMaxWidth().heightIn(max = maxHeight).clip(RoundedCornerShape(16.dp)),
+        contentScale = ContentScale.Fit,
+    )
 }
 
 class PhotoPicker(val fromCamera: () -> Unit, val fromGallery: () -> Unit)

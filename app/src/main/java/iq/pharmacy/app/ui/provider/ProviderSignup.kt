@@ -1,7 +1,6 @@
 package iq.pharmacy.app.ui.provider
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -29,7 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -55,7 +53,7 @@ import iq.pharmacy.app.ui.components.PrimaryButton
 import iq.pharmacy.app.ui.components.SecondaryButton
 import iq.pharmacy.app.ui.components.Tone
 import iq.pharmacy.app.ui.components.icon
-import iq.pharmacy.app.ui.components.rememberPhoto
+import iq.pharmacy.app.ui.components.WholePhoto
 import iq.pharmacy.app.ui.components.rememberPhotoPicker
 import iq.pharmacy.app.ui.icons.AppIcons
 import iq.pharmacy.app.ui.navigation.LocalApp
@@ -231,21 +229,15 @@ private fun LazyListScope.license(photo: String?, onChange: (String?) -> Unit) {
 private fun LicensePhoto(photo: String?, onChange: (String?) -> Unit) {
     val message = LocalMessage.current
     val picker = rememberPhotoPicker(onFailed = { message("تعذر فتح الصورة، جرّب صورة أخرى") }, onPicked = { onChange(it) })
-    val image = rememberPhoto(photo)
     AppCard {
-        if (image == null) {
+        if (photo == null) {
             EmptyState(AppIcons.Document, "صوّر الإجازة كاملة", "تأكد أن الاسم والرقم والتاريخ واضحة.")
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PrimaryButton("التقط صورة", picker.fromCamera, Modifier.weight(1f), icon = AppIcons.Camera)
                 SecondaryButton("من المعرض", picker.fromGallery, Modifier.weight(1f), icon = AppIcons.Image)
             }
         } else {
-            Image(
-                image,
-                contentDescription = "صورة الإجازة",
-                modifier = Modifier.fillMaxWidth().heightIn(max = 340.dp).clip(RoundedCornerShape(16.dp)),
-                contentScale = ContentScale.Crop,
-            )
+            WholePhoto(photo, "صورة الإجازة", maxHeight = 380.dp)
             LinkButton("تغيير الصورة", { onChange(null) })
         }
     }

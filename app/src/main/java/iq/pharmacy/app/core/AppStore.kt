@@ -228,11 +228,12 @@ class AppStore(
                 .filter { it.type == ProviderType.PHARMACY && !it.mine }
                 .sortedBy { it.distanceKm }
                 .take(3)
-            val base = random.nextInt(48, 100)
+            val base = random.nextInt(56, 92)
+            val steps = listOf(-6, 0, 5).shuffled(random)
             val quotes = nearby.mapIndexed { index, pharmacy ->
                 Quote(
                     pharmacyId = pharmacy.id, pharmacyName = pharmacy.name, distanceKm = pharmacy.distanceKm,
-                    total = (base + random.nextInt(-8, 9)) * 250,
+                    total = (base + steps[index % steps.size]) * 250,
                     note = if (index == 1) "دواء واحد يتوفر غداً" else "كل الأدوية متوفرة",
                 )
             }

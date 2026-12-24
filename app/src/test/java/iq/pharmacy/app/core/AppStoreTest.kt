@@ -193,6 +193,17 @@ class AppStoreTest {
     }
 
     @Test
+    fun `every pharmacy quotes its own price`() {
+        store.registerPatient("أحمد")
+        repeat(20) {
+            val id = store.sendPrescription("photo.jpg", "")
+            val quotes = state.prescriptions.first { it.id == id }.quotes
+            assertEquals(3, quotes.size)
+            assertEquals(3, quotes.distinctBy { it.total }.size)
+        }
+    }
+
+    @Test
     fun `antibiotics need a prescription`() {
         store.registerPatient("أحمد")
         store.addToCart("ph-shifa", "paracetamol")
