@@ -20,13 +20,13 @@ import iq.pharmacy.app.ui.theme.PharmacyTheme
 import iq.pharmacy.app.ui.theme.isDark
 
 class PharmacyApplication : Application() {
-    lateinit var container: AppContainer
-        private set
+    /** يُنشأ عند أول حاجة إليه، لأن أندرويد قد يطلب إرسال تذكير قبل اكتمال التشغيل. */
+    val container: AppContainer by lazy { AppContainer(this) }
 
     override fun onCreate() {
         super.onCreate()
         Notifications.createChannels(this)
-        container = AppContainer(this).also { it.start() }
+        container.start()
     }
 }
 

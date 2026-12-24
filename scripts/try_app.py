@@ -286,11 +286,12 @@ def notifications(phone):
         raise AssertionError(f"لا يوجد تذكير مجدول: {output[:200]}\n{jobs[:3000]}")
     time.sleep(4)
     adb("shell", "cmd", "statusbar", "expand-notifications")
-    phone.wait("موعدك بعد ساعتين")
+    phone.wait("د. أحمد عبد الله", exact=False)
     phone.shot("reminder")
-    phone.tap("موعدك بعد ساعتين")
+    phone.tap("د. أحمد عبد الله", exact=False)
     phone.wait("ابحث عن دواء، طبيب، مختبر…")
     phone.tap("طوارئ")
+    adb("emu", "geo", "fix", "44.4009", "33.2989", check=False)
     phone.wait("الدقة نحو", exact=False, seconds=40)
     phone.tap("اتصل بالطوارئ 911")
     time.sleep(3)
@@ -456,6 +457,7 @@ def open_app():
 
 def restart():
     """يبدأ من جديد، ويغلق أي تطبيق آخر فتحه تطبيقنا مثل الكاميرا."""
+    adb("shell", "cmd", "statusbar", "collapse")
     adb("shell", "am", "force-stop", PACKAGE)
     new_task_and_clear = "0x10008000"
     adb("shell", "am", "start", "-W", "-f", new_task_and_clear, "-n", f"{PACKAGE}/iq.pharmacy.app.MainActivity")

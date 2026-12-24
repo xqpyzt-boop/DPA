@@ -39,7 +39,7 @@ class AppContainer(context: Context) {
             store.state
                 .map { ReminderPlan.of(it, store.now(), ZoneId.systemDefault()) }
                 .distinctUntilChanged()
-                .collect { scheduler.apply(it, store.now().millis) }
+                .collect { scheduler.schedule(it, store.now().millis) }
         }
     }
 

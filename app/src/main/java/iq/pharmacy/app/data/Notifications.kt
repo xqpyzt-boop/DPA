@@ -7,14 +7,17 @@ import android.content.Intent
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import iq.pharmacy.app.MainActivity
+import iq.pharmacy.app.PharmacyApplication
 import iq.pharmacy.app.R
 import iq.pharmacy.app.core.Reminder
+import iq.pharmacy.app.core.ReminderPlan
 import java.util.concurrent.TimeUnit
 
 object Notifications {
@@ -70,36 +73,39 @@ object Notifications {
     }
 }
 
-/** يسلّم مواعيد التذكير إلى أندرويد، فتصل حتى لو كان التطبيق مغلقاً. */
+/**
+ * يسلّم مواعيد التذكير إلى أندرويد، فتصل حتى لو كان التطبيق مغلقاً.
+ *
+ * لا يلغي تذكيراً سابقاً أبداً: أندرويد يشغّل التطبيق ليرسل التذكير، فلو ألغيناه عند التشغيل لما وصل.
+ * تذكير الحجز الذي أُلغي أو تغيّر يتجاهله [ReminderWorker] عند وقته.
+ */
 class ReminderScheduler(private val context: Context) {
-    fun apply(reminders: List<Reminder>, nowMillis: Long) {
+    fun schedule(reminders: List<Reminder>, nowMillis: Long) {
         val work = WorkManager.getInstance(context)
-        work.cancelAllWorkByTag(TAG)
         reminders.forEach { reminder ->
-            work.enqueue(
+            work.enqueueUniqueWork(
+                "reminder-${reminder.slot}-${reminder.atMillis}",
+                ExistingWorkPolicy.KEEP,
                 OneTimeWorkRequestBuilder<ReminderWorker>()
                     .setInitialDelay(reminder.atMillis - nowMillis, TimeUnit.MILLISECONDS)
-                    .setInputData(workDataOf(ReminderWorker.TITLE to reminder.title, ReminderWorker.TEXT to reminder.text))
-                    .addTag(TAG)
+                    .setInputData(workDataOf(ReminderWorker.SLOT to reminder.slot))
                     .build(),
             )
         }
-    }
-
-    private companion object {
-        const val TAG = "booking-reminder"
     }
 }
 
 class ReminderWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
-        val title = inputData.getString(TITLE) ?: return Result.failure()
-        Notifications.showReminder(applicationContext, id.hashCode(), title, inputData.getString(TEXT).orEmpty())
+        val slot = inputData.getString(SLOT) ?: return Result.failure()
+        val store = (applicationContext as PharmacyApplication).container.store
+        val reminder = ReminderPlan.text(store.state.value, slot, store.now()) ?: return Result.success()
+        // الرقم نفسه للتذكيرين، فيحل الثاني محل الأول ولا يتكرران
+        Notifications.showReminder(applicationContext, slot.hashCode(), reminder.title, reminder.text)
         return Result.success()
     }
 
     companion object {
-        const val TITLE = "title"
-        const val TEXT = "text"
+        const val SLOT = "slot"
     }
 }

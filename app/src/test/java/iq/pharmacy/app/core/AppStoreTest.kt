@@ -292,6 +292,30 @@ class AppStoreTest {
     }
 
     @Test
+    fun `a reminder checks the booking again when it arrives`() {
+        store.registerPatient("أحمد")
+        store.setReminders(true)
+        store.confirmSession("s-session")
+        val booking = state.bookings.first { it.id == "s-session" }
+        val slot = ReminderPlan.of(state, store.now(), ZoneOffset.UTC).first().slot
+        fun textAt(day: Long, minute: Int) = ReminderPlan.text(state, slot, Moment(day, minute, 0))
+
+        assertEquals("موعدك غداً الساعة 4:30 م", textAt(booking.day - 1, booking.minute)!!.title)
+        assertEquals("موعدك اليوم الساعة 4:30 م", textAt(booking.day, booking.minute - 30)!!.title)
+        assertEquals("د. زينب كريم · الكرادة", textAt(booking.day, 0)!!.text)
+        // وصل متأخراً لأن الهاتف كان مطفأً
+        assertNull(textAt(booking.day, booking.minute))
+
+        store.setReminders(false)
+        assertNull(textAt(booking.day, 0))
+        store.setReminders(true)
+        store.moveBooking(booking.id, booking.day + 1, booking.minute)
+        assertNull(textAt(booking.day, 0))
+        store.cancelBooking(booking.id)
+        assertTrue(ReminderPlan.of(state, store.now(), ZoneOffset.UTC).isEmpty())
+    }
+
+    @Test
     fun `passwords are stored as a fingerprint`() {
         val stored = Passwords.hash("Baghdad2026")
         assertFalse("Baghdad2026" in stored)

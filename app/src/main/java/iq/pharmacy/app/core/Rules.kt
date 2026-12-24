@@ -134,28 +134,43 @@ object BillingRules {
         (freeFromDay + FREE_DAYS - today).coerceIn(0, FREE_DAYS.toLong()).toInt()
 }
 
-data class Reminder(val title: String, val text: String, val atMillis: Long)
+/** وقت إرسال تذكير. [slot] يدل على الحجز وموعده معاً، فإذا تغيّر الموعد صار تذكيراً آخر. */
+data class Reminder(val slot: String, val atMillis: Long)
 
-/** تذكير لكل موعد مؤكد: قبله بيوم، وقبله بساعتين. ما فات وقته لا يُرسل. */
+data class ReminderText(val title: String, val text: String)
+
+/** تذكير لكل موعد مؤكد: قبله بيوم، وقبله بساعتين. */
 object ReminderPlan {
     private const val MINUTE = 60_000L
     private const val TWO_HOURS = 120 * MINUTE
     private const val ONE_DAY = 24 * 60 * MINUTE
 
-    fun of(state: AppState, now: Moment, zone: ZoneId): List<Reminder> {
-        if (!state.remindersOn) return emptyList()
-        return state.bookings
-            .filter { it.byMe && it.status == BookingStatus.CONFIRMED && it.day >= now.day }
-            .flatMap { booking ->
-                val start = LocalDate.ofEpochDay(booking.day).atStartOfDay(zone).toInstant().toEpochMilli() +
-                    booking.minute * MINUTE
-                val time = Fmt.time(booking.minute)
-                listOf(
-                    Reminder("موعدك غداً الساعة $time", "${booking.providerName} · ${booking.area}", start - ONE_DAY),
-                    Reminder("موعدك بعد ساعتين", "${booking.providerName} الساعة $time · ${booking.area}", start - TWO_HOURS),
-                )
-            }
-            .filter { it.atMillis > now.millis }
-            .sortedBy { it.atMillis }
+    /** التذكيرات التي لم يحن وقتها بعد. */
+    fun of(state: AppState, now: Moment, zone: ZoneId): List<Reminder> = confirmed(state)
+        .flatMap { booking ->
+            val start = LocalDate.ofEpochDay(booking.day).atStartOfDay(zone).toInstant().toEpochMilli() +
+                booking.minute * MINUTE
+            listOf(Reminder(slotOf(booking), start - ONE_DAY), Reminder(slotOf(booking), start - TWO_HOURS))
+        }
+        .filter { it.atMillis > now.millis }
+        .sortedBy { it.atMillis }
+
+    /**
+     * نص التذكير لحظة وصوله، أو null إذا أُلغي الحجز أو تغيّر موعده أو فات.
+     * يُكتب عند الوصول وليس عند الجدولة، لأن الهاتف قد يؤخر التذكير.
+     */
+    fun text(state: AppState, slot: String, now: Moment): ReminderText? {
+        val booking = confirmed(state).firstOrNull { slotOf(it) == slot } ?: return null
+        if (booking.day < now.day || (booking.day == now.day && booking.minute <= now.minute)) return null
+        val patient = if (booking.relative.isEmpty()) "" else "${booking.relative} ${booking.patientName}"
+        return ReminderText(
+            title = "موعدك ${Fmt.date(booking.day, now.day)} الساعة ${Fmt.time(booking.minute)}",
+            text = listOf(booking.providerName, booking.area, patient).filter { it.isNotBlank() }.joinToString(" · "),
+        )
     }
+
+    private fun confirmed(state: AppState): List<Booking> =
+        if (state.remindersOn) state.bookings.filter { it.byMe && it.status == BookingStatus.CONFIRMED } else emptyList()
+
+    private fun slotOf(booking: Booking): String = "${booking.id}@${booking.day}:${booking.minute}"
 }
