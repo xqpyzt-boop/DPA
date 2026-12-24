@@ -422,7 +422,15 @@ class AppStore(
                     if (pharmacy) Samples.pharmacyOrders(ready, moment) else emptyList(),
                 prescriptions = if (pharmacy) s.prescriptions.filter { it.byMe } + Samples.pharmacyPrescription(moment) else s.prescriptions,
                 visits = s.visits.filterNot { it.doctorId in replaced } + listOfNotNull(care?.visit),
-                scripts = s.scripts.filterNot { it.doctorId in replaced || it.pharmacyId in replaced } + listOfNotNull(care?.script) +
+                scripts = s.scripts.mapNotNull { script ->
+                    when {
+                        script.doctorId in replaced -> null
+                        script.pharmacyId !in replaced -> script
+                        // وصفة كتبها طبيب على هذا الهاتف تبقى عند صيدليته ولو سجّلها من جديد
+                        s.isMine(script.doctorId) && !script.sample -> script.copy(pharmacyId = ready.id, pharmacyName = ready.displayName)
+                        else -> null
+                    }
+                } + listOfNotNull(care?.script) +
                     if (pharmacy) listOf(Samples.pharmacyScript(ready, moment)) else emptyList(),
                 drafts = if (account.type == ProviderType.DOCTOR) emptyList() else s.drafts,
                 notices = s.notices.filterNot { it.forProvider && it.accountId in replaced },

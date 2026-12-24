@@ -240,6 +240,10 @@ fun AppState.canEditVisit(visitId: String): Boolean = scriptsOf(visitId).none { 
 
 data class PharmacyMatch(val pharmacy: Provider, val available: Int)
 
+/** وصفات كتبها طبيب على هذا الهاتف وأُرسلت إلى صيدلية مثال، فلا يستلمها أحد. للتجربة فقط. */
+fun AppState.scriptsAtExamples(): List<DoctorScript> =
+    scripts.filter { !it.sample && it.status == ScriptStatus.SENT && isMine(it.doctorId) && !isMine(it.pharmacyId) }
+
 /** الصيدليات مرتبة حسب ما يتوفر عندها من الوصفة، ثم الأقرب. لا نقدّم صيدلية لأي سبب آخر. */
 fun AppState.pharmaciesFor(medicines: List<PrescribedMedicine>, today: Long): List<PharmacyMatch> = providers()
     .filter { it.type == ProviderType.PHARMACY }
